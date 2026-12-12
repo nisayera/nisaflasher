@@ -14,6 +14,7 @@
 #include <LittleFS.h>
 #include <Preferences.h>
 #include <sys/time.h>
+#include <esp_system.h>
 #include <WiFi.h>
 
 #include "at32.h"
@@ -106,6 +107,7 @@ static void startWifi() {
   if (cfg.wifi == "sta" && cfg.staSsid.length()) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(cfg.staSsid.c_str(), cfg.staPass.c_str());
+    WiFi.setTxPower(WIFI_POWER_11dBm);
     Serial.printf("Joining WiFi \"%s\"", cfg.staSsid.c_str());
     uint32_t start = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) { delay(300); Serial.print("."); }
@@ -120,6 +122,9 @@ static void startWifi() {
   WiFi.mode(WIFI_AP);
   bool open = cfg.apPass.length() < 8;
   WiFi.softAP(cfg.apSsid.c_str(), open ? nullptr : cfg.apPass.c_str());
+  // Cheap DevKits brown out on full-power WiFi bursts (reset loop: phone sees
+  // "wrong password" / "can't join"). The phone is next to the box anyway.
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
   gApMode = true;
   dns.setErrorReplyCode(DNSReplyCode::NoError);
   dns.start(53, "*", WiFi.softAPIP());
@@ -128,6 +133,21 @@ static void startWifi() {
 }
 
 // ── WebSocket event sink ─────────────────────────────────────────────────────
+static const char *resetReasonText() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "Einschalten";
+    case ESP_RST_SW: return "Software-Neustart";
+    case ESP_RST_PANIC: return "ABSTURZ (Panic)";
+    case ESP_RST_INT_WDT: return "ABSTURZ (Interrupt-Watchdog)";
+    case ESP_RST_TASK_WDT: return "ABSTURZ (Task-Watchdog)";
+    case ESP_RST_WDT: return "ABSTURZ (Watchdog)";
+    case ESP_RST_BROWNOUT: return "UNTERSPANNUNG (Brownout) – anderes USB-Kabel/-Netzteil";
+    case ESP_RST_EXT: return "Reset-Taste";
+    case ESP_RST_DEEPSLEEP: return "Deep-Sleep";
+    default: return "unbekannt";
+  }
+}
+
 static void sinkEvent(const OpEvent &e) {
   JsonDocument doc;
   doc["type"] = e.type;
@@ -212,6 +232,8 @@ static void routes() {
     doc["free"] = freeBytes();
     doc["total"] = totalBytes();
     doc["timeSet"] = time(nullptr) > 1700000000;
+    doc["reset"] = resetReasonText();
+    doc["uptime"] = millis() / 1000;
     doc["heap"] = ESP.getFreeHeap();
     doc["heapBlock"] = ESP.getMaxAllocHeap();
     String out; serializeJson(doc, out);
@@ -421,7 +443,8 @@ void setup() {
   loadSettings();
   if (!storageBegin()) Serial.println("WARNING: LittleFS mount failed — no file storage.");
   panelBegin(cfg.pinBtn, cfg.pinRgb, cfg.ledRgb);
-  logLine("[start] nisaflasher gestartet");
+  Serial.printf("Neustart-Grund: %s\n", resetReasonText());
+  logLine(String("[start] nisaflasher gestartet · Grund: ") + resetReasonText());
 
   Serial.printf("Heap frei: %u Bytes, größter Block: %u Bytes\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   swd.configure(cfg.pinClk, cfg.pinDio, cfg.pinRst, (uint8_t)cfg.swdUs);
