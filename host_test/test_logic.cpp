@@ -67,7 +67,8 @@ int main() {
   assert(monoLed(LedState::busy, 130) == false);
   assert(monoLed(LedState::busy, 250) == true);
   assert(monoLed(LedState::ok, 777) == true);      // steady on
-  assert(monoLed(LedState::armed, 0) == false);    // dark = release now
+  assert(monoLed(LedState::armed, 0) == true);     // lights up solid = release now
+  assert(monoLed(LedState::armed, 1000) == true);
   assert(monoLed(LedState::error, 0) == true);     // 3 flashes, then pause
   assert(monoLed(LedState::error, 150) == false);
   assert(monoLed(LedState::error, 300) == true);

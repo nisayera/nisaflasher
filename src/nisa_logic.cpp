@@ -80,7 +80,7 @@ bool monoLed(LedState s, uint32_t nowMs) {
     case LedState::idle: return (nowMs % 2000) < 100;
     case LedState::busy: return (nowMs % 250) < 125;
     case LedState::ok: return true;
-    case LedState::armed: return false;
+    case LedState::armed: return true;   // held long enough: solid on → release
     case LedState::error: {
       uint32_t t = nowMs % 1500;
       return t < 900 && (t % 300) < 100;

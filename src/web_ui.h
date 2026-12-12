@@ -168,7 +168,7 @@ nav button.on{color:var(--acc);font-weight:700}
     <h2>Knopf</h2>
     <label class="lbl">Verbindungsmodus für den Knopf</label>
     <select id="defMode"><option value="normal">Normal</option><option value="reset">Unter Reset (nRST)</option></select>
-    <div class="sub" style="margin-top:6px">Kurz drücken = Backup · 3 s halten, bis die LED weiß wird (einfarbige LED: aus), dann loslassen = Standard flashen.</div>
+    <div class="sub" style="margin-top:6px">Kurz drücken = Backup · 3 s halten, bis die LED weiß wird (einfarbige LED: dauerhaft an), dann loslassen = Standard flashen.</div>
   </div>
   <div class="card">
     <h2>Pins</h2>

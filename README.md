@@ -21,7 +21,7 @@ Fork von [x3utils-esp32](https://github.com/LukoPuko/x3utils-esp32), das wiederu
 | **Knopf 3 s halten** (LED wird weiß) **und loslassen** | Standard-Datei flashen (vorher automatisch Backup) |
 | **Weboberfläche** | Aktionen · Dateien (hochladen, runterladen, löschen, ★ Standard) · Log · Einstellungen |
 
-**LED (Standard: blaue Board-LED an GPIO 2, einfarbig):** kurzes Aufblitzen alle 2 s = bereit · schnelles Blinken = läuft · dauerhaft an = OK · 3× blinken + Pause = Fehler · aus während du den Knopf hältst = jetzt loslassen startet das Flashen. Die rote LED ist nur die Strom-LED.
+**LED (Standard: blaue Board-LED an GPIO 2, einfarbig):** kurzes Aufblitzen alle 2 s = bereit · schnelles Blinken = läuft · dauerhaft an = OK · 3× blinken + Pause = Fehler · geht beim Halten dauerhaft an = jetzt loslassen startet das Flashen. Die rote LED ist nur die Strom-LED.
 
 **Mit WS2812 (RGB, Einstellungen → LED-Art):** blau = bereit · gelb blinkend = läuft · grün = OK · rot = Fehler · weiß = loslassen startet das Flashen
 
