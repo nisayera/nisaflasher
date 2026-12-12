@@ -23,7 +23,7 @@
 #include "panel.h"
 #include "storage.h"
 #include "swd.h"
-#include "web_ui.h"
+#include "web_ui_gz.h"  // generated from web_ui.h at build time
 #include "x3_ops.h"
 
 static Swd swd;
@@ -168,7 +168,12 @@ static void routes() {
   server.addHandler(&ws);
 
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) {
-    req->send_P(200, "text/html", INDEX_HTML);
+    // gzip straight from flash: no RAM copy of the page (heap is tight on a
+    // classic ESP32 with WiFi + the 128 KB flash buffer).
+    AsyncWebServerResponse *res = req->beginResponse(200, "text/html", INDEX_HTML_GZ, INDEX_HTML_GZ_LEN);
+    res->addHeader("Content-Encoding", "gzip");
+    res->addHeader("Cache-Control", "no-store");
+    req->send(res);
   });
 
   // Start an operation. Body: {"kind","mode","file","mcuModel"}.
@@ -207,6 +212,8 @@ static void routes() {
     doc["free"] = freeBytes();
     doc["total"] = totalBytes();
     doc["timeSet"] = time(nullptr) > 1700000000;
+    doc["heap"] = ESP.getFreeHeap();
+    doc["heapBlock"] = ESP.getMaxAllocHeap();
     String out; serializeJson(doc, out);
     sendJson(req, out);
   });
@@ -416,9 +423,6 @@ void setup() {
   panelBegin(cfg.pinBtn, cfg.pinRgb, cfg.ledRgb);
   logLine("[start] nisaflasher gestartet");
 
-  if (!ops.begin()) {
-    Serial.println("FATAL: could not allocate the 2x64 KB working buffer.");
-  }
   Serial.printf("Heap frei: %u Bytes, größter Block: %u Bytes\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   swd.configure(cfg.pinClk, cfg.pinDio, cfg.pinRst, (uint8_t)cfg.swdUs);
   at32.setLog([](const String &l) { OpEvent e; e.type = "log"; e.text = l; sinkEvent(e); });
@@ -432,6 +436,7 @@ void setup() {
   routes();
   server.begin();
   Serial.println("Web server up on port 80.");
+  Serial.printf("Heap nach WLAN: %u Bytes, größter Block: %u Bytes\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 }
 
 // Hardware button: short = backup, long (>= 3 s) = flash the default file.

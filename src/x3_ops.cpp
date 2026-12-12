@@ -11,12 +11,18 @@
 #include <esp_heap_caps.h>
 #endif
 
+void X3Ops::end() {
+  for (int i = 0; i < 2; i++) { free(_seg[i]); _seg[i] = nullptr; }
+}
+
 bool X3Ops::begin() {
+  if (_seg[0] && _seg[1]) return true;
   // Prefer PSRAM for the big buffer; fall back to internal heap.
   for (int i = 0; i < 2; i++) {
+    if (_seg[i]) continue;
     _seg[i] = (uint8_t *)ps_malloc(SEG_LEN);
     if (!_seg[i]) _seg[i] = (uint8_t *)malloc(SEG_LEN);
-    if (!_seg[i]) return false;
+    if (!_seg[i]) { end(); return false; }
     memset(_seg[i], 0xFF, SEG_LEN);
   }
   return true;
@@ -91,6 +97,13 @@ void X3Ops::loopTick() {
   portEXIT_CRITICAL(&_mux);
   OpKind k = _kind;
   OpMode m = _mode;
+  bool needsBuf = k == OpKind::dump || k == OpKind::flashFull || k == OpKind::flashSlot0 || k == OpKind::compat;
+  if (needsBuf && !begin()) {
+    finish(false, String("Zu wenig freier Arbeitsspeicher (größter Block: ") + ESP.getMaxAllocHeap() + " Bytes). ESP neu starten.");
+    _swd.release();
+    _running = false;
+    return;
+  }
   switch (k) {
     case OpKind::check: runCheck(m); break;
     case OpKind::dump: runDump(m); break;
@@ -102,6 +115,7 @@ void X3Ops::loopTick() {
     default: break;
   }
   _swd.release();
+  end();  // give the 128 KB back to WiFi/web until the next operation
   _running = false;
 }
 

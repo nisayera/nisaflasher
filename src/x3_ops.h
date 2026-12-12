@@ -36,7 +36,8 @@ class X3Ops {
  public:
   X3Ops(Swd &swd, At32 &at32) : _swd(swd), _at32(at32) {}
 
-  bool begin();  // allocate the shared 128 KB buffer
+  bool begin();  // allocate the 2x64 KB work buffer (called per operation)
+  void end();    // free it again so WiFi/web have the heap between operations
   void setSink(OpSink sink) { _sink = sink; }
 
   // Queue a command. Returns false (with [why]) if one is already running or
