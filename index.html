@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1016">
+<title>nisaflasher – ESP32 einrichten &amp; verbinden</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+:root{--bg:#0d1016;--card:#151a23;--card2:#1c2330;--fg:#e8edf4;--muted:#8b98ab;--line:#262f3e;--acc:#f5a524;--ok:#3ccf91;--bad:#ff6363}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:30px;margin:0 0 4px;letter-spacing:.2px}
+h1 b{color:var(--acc)}
+.lead{color:var(--muted);margin:0 0 26px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+.step{display:flex;gap:14px;align-items:flex-start}
+.num{flex:none;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#1a1205;font-weight:800;display:flex;align-items:center;justify-content:center}
+h2{font-size:19px;margin:2px 0 8px}
+p{margin:6px 0}
+.muted{color:var(--muted);font-size:14px}
+ol,ul{margin:6px 0 0;padding-left:20px}li{margin:4px 0}
+code,kbd{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font:14px ui-monospace,Menlo,Consolas,monospace}
+.btn{display:inline-block;background:var(--acc);color:#1a1205;font-weight:700;border:0;border-radius:12px;padding:13px 20px;font-size:16px;text-decoration:none;cursor:pointer}
+.btn.ghost{background:var(--card2);color:var(--fg);border:1px solid var(--line)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+esp-web-install-button{--esp-tools-button-color:#f5a524;--esp-tools-button-text-color:#1a1205;--esp-tools-button-border-radius:12px}
+.warn{background:#2a2312;border:1px solid #4a3f1a;color:#f3d38a;border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px}
+.bad{background:#2a1418;border:1px solid #5a2230;color:#ffb3b3;border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+td,th{text-align:left;padding:8px 6px;border-top:1px solid var(--line)}th{color:var(--muted);font-weight:600}
+.led{display:inline-block;width:10px;height:10px;border-radius:50%;background:#4c8dff;margin-right:6px;vertical-align:middle}
+footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><b>nisa</b>flasher</h1>
+  <p class="lead">VCU-Flasher für den ZT3 Pro auf einem ESP32 – einrichten und verbinden in zwei Schritten.</p>
+
+  <div class="card"><div class="step"><div class="num">1</div><div style="flex:1">
+    <h2>ESP32 einrichten (einmalig)</h2>
+    <p>ESP32 per USB-<b>Datenkabel</b> an den Rechner, dann:</p>
+    <div class="row">
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate" class="btn">⚡ nisaflasher installieren</button>
+        <span slot="unsupported"><span class="bad" style="display:block">Dein Browser kann nicht per USB flashen. Bitte <b>Chrome</b> oder <b>Edge</b> am Computer nehmen (nicht Safari, nicht Handy).</span></span>
+        <span slot="not-allowed"><span class="bad" style="display:block">Die Seite muss über https geöffnet sein.</span></span>
+      </esp-web-install-button>
+    </div>
+    <ol class="muted">
+      <li>Port wählen (z.&nbsp;B. <code>cu.usbserial…</code> / <code>cu.wchusbserial…</code>).</li>
+      <li>Bei der Frage <b>„Gerät löschen“ den Haken setzen</b> – dann startet er garantiert sauber.</li>
+      <li>Klassisch, S3 oder C3 wird automatisch erkannt.</li>
+    </ol>
+    <div class="warn">Kein Port zu sehen? Bei CH340-Boards den Treiber von <a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html">wch-ic.com</a> installieren. Verbindet er nicht: <kbd>BOOT</kbd> gedrückt halten, <kbd>EN</kbd> kurz drücken, <kbd>BOOT</kbd> loslassen.</div>
+  </div></div></div>
+
+  <div class="card"><div class="step"><div class="num">2</div><div style="flex:1">
+    <h2>Mit dem Gerät verbinden</h2>
+    <ol>
+      <li>Am Handy ins WLAN <b><code>nisaflasher</code></b> gehen – <b>offen, kein Passwort</b>.</li>
+      <li>Die Bedienoberfläche öffnet sich von selbst. Falls nicht, hier tippen:</li>
+    </ol>
+    <div class="row">
+      <a class="btn" href="http://192.168.4.1/" target="_blank" rel="noopener">Gerät öffnen (192.168.4.1)</a>
+      <a class="btn ghost" href="http://nisaflasher.local/" target="_blank" rel="noopener">nisaflasher.local</a>
+    </div>
+    <p class="muted" style="margin-top:12px">Warum nicht direkt hier steuern? Diese Seite läuft über https im Internet, der ESP im eigenen WLAN ohne Internet – Browser verbieten die direkte Verbindung. Deshalb hat der ESP seine eigene Oberfläche.</p>
+    <p class="muted">Tipp iPhone: Fragt es „Ohne Internet verbinden?“, mit <b>Ja</b> bestätigen. Beim Hochladen von Dateien die Seite lieber in Safari öffnen statt im Anmelde-Fenster.</p>
+  </div></div></div>
+
+  <div class="card">
+    <h2>Anschluss an die VCU</h2>
+    <table>
+      <tr><th>VCU</th><th>ESP32 (klassisch)</th><th>S3 / C3</th></tr>
+      <tr><td>SWCLK</td><td>GPIO 18</td><td>GPIO 4</td></tr>
+      <tr><td>SWDIO</td><td>GPIO 19</td><td>GPIO 5</td></tr>
+      <tr><td>nRST / C45</td><td>GPIO 21</td><td>GPIO 6</td></tr>
+      <tr><td>GND</td><td>GND</td><td>GND</td></tr>
+    </table>
+    <p class="muted">VCU nur aus <b>einer</b> Quelle versorgen, nur 3,3-V-Logik. Pins sind in der Oberfläche unter „Einstellungen“ änderbar.</p>
+  </div>
+
+  <div class="card">
+    <h2>Knopf &amp; LED</h2>
+    <ul>
+      <li><b>BOOT-Knopf kurz</b> = Backup ziehen (wird auf dem ESP gespeichert)</li>
+      <li><b>3 s halten, bis die LED dauerhaft leuchtet, dann loslassen</b> = Standard-Datei flashen (vorher automatisch Backup)</li>
+    </ul>
+    <table>
+      <tr><th>Blaue LED</th><th>Bedeutung</th></tr>
+      <tr><td><span class="led"></span>kurz alle 2 s</td><td>bereit</td></tr>
+      <tr><td><span class="led"></span>schnelles Blinken</td><td>läuft</td></tr>
+      <tr><td><span class="led"></span>dauerhaft an</td><td>OK – geprüft</td></tr>
+      <tr><td><span class="led"></span>3× blinken, Pause</td><td>Fehler – Log ansehen</td></tr>
+    </table>
+    <p class="muted">Die rote LED ist nur die Strom-LED.</p>
+  </div>
+
+  <div class="card">
+    <h2>Erster Test – nur lesen</h2>
+    <ol>
+      <li>„Verbindung prüfen“ → AT32F415 muss erkannt werden.</li>
+      <li>„Backup ziehen“ → unter „Dateien“ herunterladen.</li>
+      <li>Mit dem alten ST-Link-Backup vergleichen (<code>cmp a.bin b.bin</code>). Erst wenn identisch: flashen.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Gehäuse &amp; Code</h2>
+    <div class="row">
+      <a class="btn ghost" href="https://github.com/nisayera/nisaflasher/tree/claude/affectionate-edison-ti7m2q/case">Gehäuse (STL / OpenSCAD)</a>
+      <a class="btn ghost" href="https://github.com/nisayera/nisaflasher">Quellcode &amp; Anleitung</a>
+    </div>
+  </div>
+
+  <footer>nisaflasher · basiert auf x3utils (ztakis) &amp; x3utils-esp32 · MIT · Benutzung auf eigenes Risiko</footer>
+</div>
+</body>
+</html>
