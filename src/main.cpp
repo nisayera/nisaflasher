@@ -1,4 +1,4 @@
-// x3utils-esp32 — entry point.
+// nisaflasher (fork of x3utils-esp32) — entry point.
 //
 // Brings up WiFi (self-hosted hotspot by default, or joins a network), serves
 // the web UI, bridges the browser to the SWD operations, and runs the queued
@@ -10,12 +10,17 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <ESPmDNS.h>
+#include <LittleFS.h>
 #include <Preferences.h>
+#include <sys/time.h>
 #include <WiFi.h>
 
 #include "at32.h"
 #include "config.h"
 #include "fw_ident.h"
+#include "nisa_logic.h"
+#include "panel.h"
+#include "storage.h"
 #include "swd.h"
 #include "web_ui.h"
 #include "x3_ops.h"
@@ -35,11 +40,13 @@ struct Settings {
   String staSsid = "", staPass = "";
   int pinClk = PIN_SWCLK_DEFAULT, pinDio = PIN_SWDIO_DEFAULT, pinRst = PIN_NRST_DEFAULT;
   int swdUs = SWD_HALF_CLOCK_US_DEFAULT;
+  int pinBtn = PIN_BUTTON_DEFAULT, pinRgb = PIN_RGB_DEFAULT;
+  String defMode = "normal";  // connect mode used by the hardware button
 } cfg;
 
-// Upload bookkeeping (raw .bin POST into the shared buffer).
-static volatile uint32_t gUploadLen = 0;
-static volatile bool gUploadError = false;
+// Upload bookkeeping (multipart file → LittleFS).
+static File gUpFile;
+static String gUpPath, gUpError;
 
 // ── Settings persistence ─────────────────────────────────────────────────────
 static void loadSettings() {
@@ -53,6 +60,9 @@ static void loadSettings() {
   cfg.pinDio = prefs.getInt("pinDio", cfg.pinDio);
   cfg.pinRst = prefs.getInt("pinRst", cfg.pinRst);
   cfg.swdUs = prefs.getInt("swdUs", cfg.swdUs);
+  cfg.pinBtn = prefs.getInt("pinBtn", cfg.pinBtn);
+  cfg.pinRgb = prefs.getInt("pinRgb", cfg.pinRgb);
+  cfg.defMode = prefs.getString("defMode", cfg.defMode);
   prefs.end();
 }
 
@@ -67,6 +77,9 @@ static void saveSettings() {
   prefs.putInt("pinDio", cfg.pinDio);
   prefs.putInt("pinRst", cfg.pinRst);
   prefs.putInt("swdUs", cfg.swdUs);
+  prefs.putInt("pinBtn", cfg.pinBtn);
+  prefs.putInt("pinRgb", cfg.pinRgb);
+  prefs.putString("defMode", cfg.defMode);
   prefs.end();
 }
 
@@ -81,6 +94,7 @@ static void startWifi() {
     Serial.println();
     if (WiFi.status() == WL_CONNECTED) {
       Serial.print("Joined. IP: "); Serial.println(WiFi.localIP());
+      configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.nist.gov");
       return;
     }
     Serial.println("Join failed — falling back to hotspot.");
@@ -103,6 +117,9 @@ static void sinkEvent(const OpEvent &e) {
   String out;
   serializeJson(doc, out);
   ws.textAll(out);
+  panelTick(ops.busy(), ops.lastResult());  // keeps the LED blinking during long ops
+  if (e.type == "log") logLine(e.text);
+  if (e.type == "done") logLine(String(e.ok ? "[OK] " : "[FEHLER] ") + e.text);
 }
 
 // ── HTTP helpers ─────────────────────────────────────────────────────────────
@@ -133,7 +150,7 @@ static void routes() {
     req->send_P(200, "text/html", INDEX_HTML);
   });
 
-  // Start an operation.
+  // Start an operation. Body: {"kind","mode","file","mcuModel"}.
   server.on("/api/op", HTTP_POST, [](AsyncWebServerRequest *req) {},
             nullptr,
             [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
@@ -143,26 +160,14 @@ static void routes() {
     OpKind kind = parseKind(doc["kind"] | "");
     OpMode mode = parseMode(doc["mode"] | "normal");
     String mcu = doc["mcuModel"] | "";
+    String file = doc["file"] | "";
     if (kind == OpKind::none) { sendJson(req, "{\"ok\":false,\"why\":\"unknown op\"}"); return; }
     String why;
-    if (!ops.request(kind, mode, mcu, why)) { sendJson(req, String("{\"ok\":false,\"why\":\"") + why + "\"}"); return; }
+    if (!ops.request(kind, mode, mcu, file, why)) {
+      JsonDocument r; r["ok"] = false; r["why"] = why;
+      String out; serializeJson(r, out); sendJson(req, out); return;
+    }
     sendJson(req, "{\"ok\":true}");
-  });
-
-  // Raw .bin upload into the shared buffer (used before a flash op).
-  server.on("/api/upload", HTTP_POST,
-            [](AsyncWebServerRequest *req) {
-    if (gUploadError) { sendJson(req, "{\"ok\":false,\"why\":\"file too large or device busy\"}"); return; }
-    ops.setUploadLength(gUploadLen);
-    sendJson(req, String("{\"ok\":true,\"len\":") + gUploadLen + "}");
-  },
-            nullptr,
-            [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
-    if (index == 0) { gUploadLen = 0; gUploadError = ops.busy(); }
-    if (gUploadError) return;
-    if (total > ops.uploadCapacity() || index + len > ops.uploadCapacity()) { gUploadError = true; return; }
-    memcpy(ops.uploadBuffer() + index, data, len);
-    gUploadLen = index + len;
   });
 
   server.on("/api/abort", HTTP_POST, [](AsyncWebServerRequest *req) {
@@ -173,30 +178,134 @@ static void routes() {
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *req) {
     JsonDocument doc;
     doc["busy"] = ops.busy();
-    doc["haveBackup"] = ops.backupLength() > 0;
     String tn = at32.target().name;
-    doc["target"] = (tn.length() && tn != "unknown") ? tn : "no target";
+    doc["target"] = (tn.length() && tn != "unknown") ? tn : "kein Ziel";
+    doc["lastResult"] = ops.lastResult();
+    doc["lastBackup"] = ops.lastBackupFile();
+    doc["default"] = defaultFile();
+    doc["free"] = freeBytes();
+    doc["total"] = totalBytes();
+    doc["timeSet"] = time(nullptr) > 1700000000;
     String out; serializeJson(doc, out);
     sendJson(req, out);
   });
 
-  // Backup download. Defaults to the pre-SHU-patch original; ?patched=1 serves
-  // the exact bytes now in flash.
-  server.on("/api/backup.bin", HTTP_GET, [](AsyncWebServerRequest *req) {
-    uint32_t n = ops.backupLength();
-    if (!n) { req->send(404, "text/plain", "no backup yet"); return; }
-    bool original = !req->hasParam("patched");
-    AsyncWebServerResponse *res = req->beginChunkedResponse(
-        "application/octet-stream",
-        [original](uint8_t *buffer, size_t maxLen, size_t index) -> size_t {
-          uint32_t total = ops.backupLength();
-          if (index >= total) return 0;
-          size_t chunk = total - index < maxLen ? total - index : maxLen;
-          for (size_t i = 0; i < chunk; i++) buffer[i] = ops.backupByteAt(index + i, original);
-          return chunk;
-        });
-    res->addHeader("Content-Disposition", "attachment; filename=x3utils-backup.bin");
-    req->send(res);
+  // Browser clock → ESP clock (hotspot mode has no NTP). Body: {"epoch":<s>}
+  server.on("/api/time", HTTP_POST, [](AsyncWebServerRequest *req) {},
+            nullptr,
+            [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+    if (index + len != total) return;
+    JsonDocument doc;
+    if (deserializeJson(doc, data, len)) { sendJson(req, "{\"ok\":false}"); return; }
+    int64_t epoch = doc["epoch"] | (int64_t)0;
+    if (epoch > 1700000000 && time(nullptr) < 1700000000) {
+      struct timeval tv = {(time_t)epoch, 0};
+      settimeofday(&tv, nullptr);
+      setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+      tzset();
+    }
+    sendJson(req, "{\"ok\":true}");
+  });
+
+  // ── Files ──────────────────────────────────────────────────────────────────
+  server.on("/api/files", HTTP_GET, [](AsyncWebServerRequest *req) {
+    JsonDocument doc;
+    JsonArray arr = doc["files"].to<JsonArray>();
+    for (auto &f : listFirmware()) {
+      JsonObject o = arr.add<JsonObject>();
+      o["name"] = f.name;
+      o["size"] = f.size;
+    }
+    doc["default"] = defaultFile();
+    doc["free"] = freeBytes();
+    doc["total"] = totalBytes();
+    String out; serializeJson(doc, out);
+    sendJson(req, out);
+  });
+
+  // Multipart upload of one .bin, streamed straight into LittleFS.
+  server.on("/api/files", HTTP_POST,
+            [](AsyncWebServerRequest *req) {
+    if (gUpError.length()) {
+      JsonDocument r; r["ok"] = false; r["why"] = gUpError;
+      String out; serializeJson(r, out); sendJson(req, out, 400); return;
+    }
+    JsonDocument r; r["ok"] = true; r["name"] = gUpPath;
+    String out; serializeJson(r, out); sendJson(req, out);
+  },
+            [](AsyncWebServerRequest *req, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
+    if (index == 0) {
+      gUpError = "";
+      gUpPath = "";
+      if (gUpFile) gUpFile.close();
+      if (ops.busy()) { gUpError = "Gerät beschäftigt — Upload abgelehnt."; return; }
+      if (!sanitizeName(filename, gUpPath)) { gUpError = "Ungültiger Dateiname (nur A–Z, 0–9, . _ -, Endung .bin, max. 48 Zeichen)."; return; }
+      if (req->contentLength() + 4096 > freeBytes()) { gUpError = "Nicht genug Speicher frei."; return; }
+      gUpFile = LittleFS.open(gUpPath + ".tmp", "w");
+      if (!gUpFile) { gUpError = "Datei konnte nicht angelegt werden."; return; }
+    }
+    if (gUpError.length() || !gUpFile) return;
+    if (index + len > BACKUP_LENGTH) {
+      gUpFile.close(); LittleFS.remove(gUpPath + ".tmp");
+      gUpError = "Datei größer als 128 KB.";
+      return;
+    }
+    if (gUpFile.write(data, len) != len) {
+      gUpFile.close(); LittleFS.remove(gUpPath + ".tmp");
+      gUpError = "Schreiben fehlgeschlagen (Speicher voll?).";
+      return;
+    }
+    if (final) {
+      gUpFile.close();
+      if (LittleFS.exists(gUpPath)) LittleFS.remove(gUpPath);
+      LittleFS.rename(gUpPath + ".tmp", gUpPath);
+      logLine(String("[datei] hochgeladen: ") + gUpPath + " (" + (index + len) + " Bytes)");
+    }
+  });
+
+  server.on("/api/file", HTTP_GET, [](AsyncWebServerRequest *req) {
+    String path;
+    if (!req->hasParam("name") || !sanitizeName(req->getParam("name")->value(), path) || !fileExists(path)) {
+      req->send(404, "text/plain", "nicht gefunden");
+      return;
+    }
+    req->send(LittleFS, path, "application/octet-stream", true);
+  });
+
+  // Body: {"name":"…"}
+  server.on("/api/delete", HTTP_POST, [](AsyncWebServerRequest *req) {},
+            nullptr,
+            [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+    if (index + len != total) return;
+    JsonDocument doc;
+    String path;
+    if (deserializeJson(doc, data, len) || !sanitizeName(doc["name"] | "", path)) { sendJson(req, "{\"ok\":false,\"why\":\"Ungültiger Name\"}"); return; }
+    if (ops.busy()) { sendJson(req, "{\"ok\":false,\"why\":\"Gerät beschäftigt\"}"); return; }
+    bool ok = removeFile(path);
+    if (ok) logLine(String("[datei] gelöscht: ") + path);
+    sendJson(req, ok ? "{\"ok\":true}" : "{\"ok\":false,\"why\":\"Löschen fehlgeschlagen\"}");
+  });
+
+  // Body: {"name":"…"} or {"name":""} to clear.
+  server.on("/api/default", HTTP_POST, [](AsyncWebServerRequest *req) {},
+            nullptr,
+            [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+    if (index + len != total) return;
+    JsonDocument doc;
+    if (deserializeJson(doc, data, len)) { sendJson(req, "{\"ok\":false}"); return; }
+    String name = doc["name"] | "";
+    if (!name.length()) { setDefaultFile(""); sendJson(req, "{\"ok\":true}"); return; }
+    String path;
+    if (!sanitizeName(name, path) || !fileExists(path)) { sendJson(req, "{\"ok\":false,\"why\":\"Datei nicht gefunden\"}"); return; }
+    if (classifyImage(fileSize(path)) == ImageKind::invalid) { sendJson(req, "{\"ok\":false,\"why\":\"Dateigröße ungültig\"}"); return; }
+    setDefaultFile(path);
+    logLine(String("[datei] Standard: ") + path);
+    sendJson(req, "{\"ok\":true}");
+  });
+
+  server.on("/api/log.txt", HTTP_GET, [](AsyncWebServerRequest *req) {
+    if (!LittleFS.exists(LOG_PATH)) { req->send(200, "text/plain", ""); return; }
+    req->send(LittleFS, LOG_PATH, "text/plain; charset=utf-8", req->hasParam("download"));
   });
 
   server.on("/api/settings", HTTP_GET, [](AsyncWebServerRequest *req) {
@@ -210,6 +319,9 @@ static void routes() {
     doc["pinDio"] = cfg.pinDio;
     doc["pinRst"] = cfg.pinRst;
     doc["swdUs"] = cfg.swdUs;
+    doc["pinBtn"] = cfg.pinBtn;
+    doc["pinRgb"] = cfg.pinRgb;
+    doc["defMode"] = cfg.defMode;
     JsonArray models = doc["mcuModels"].to<JsonArray>();
     for (auto &m : fwident::mcuModels()) models.add(m);
     String out; serializeJson(doc, out);
@@ -231,6 +343,9 @@ static void routes() {
     cfg.pinDio = doc["pinDio"] | cfg.pinDio;
     cfg.pinRst = doc["pinRst"] | cfg.pinRst;
     cfg.swdUs = doc["swdUs"] | cfg.swdUs;
+    cfg.pinBtn = doc["pinBtn"] | cfg.pinBtn;
+    cfg.pinRgb = doc["pinRgb"] | cfg.pinRgb;
+    cfg.defMode = doc["defMode"] | cfg.defMode;
     saveSettings();
     sendJson(req, "{\"ok\":true}");
     delay(300);
@@ -243,9 +358,12 @@ static void routes() {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.println("\nx3utils-esp32 starting");
+  Serial.println("\nnisaflasher starting");
 
   loadSettings();
+  if (!storageBegin()) Serial.println("WARNING: LittleFS mount failed — no file storage.");
+  panelBegin(cfg.pinBtn, cfg.pinRgb);
+  logLine("[start] nisaflasher gestartet");
 
   if (!ops.begin()) {
     Serial.println("FATAL: could not allocate the 128 KB working buffer.");
@@ -264,7 +382,36 @@ void setup() {
   Serial.println("Web server up on port 80.");
 }
 
+// Hardware button: short = backup, long (>= 3 s) = flash the default file.
+static void handleButton() {
+  Press p = panelTakePress();
+  if (p == Press::none) return;
+  String why;
+  OpMode mode = parseMode(cfg.defMode);
+  if (p == Press::shortPress) {
+    logLine("[knopf] kurz → Backup");
+    if (!ops.request(OpKind::dump, mode, "", "", why)) logLine(String("[knopf] abgelehnt: ") + why);
+    return;
+  }
+  String def = defaultFile();
+  if (!def.length()) {
+    OpEvent e; e.type = "done"; e.ok = false; e.text = "Knopf lang: keine Standard-Datei gesetzt.";
+    sinkEvent(e);
+    ops.markFailed();
+    return;
+  }
+  OpKind kind = classifyImage(fileSize(def)) == ImageKind::full ? OpKind::flashFull : OpKind::flashSlot0;
+  logLine(String("[knopf] lang → flashe Standard ") + def);
+  if (!ops.request(kind, mode, "", def, why)) {
+    OpEvent e; e.type = "done"; e.ok = false; e.text = String("Knopf: ") + why;
+    sinkEvent(e);
+    ops.markFailed();
+  }
+}
+
 void loop() {
+  panelTick(ops.busy(), ops.lastResult());
+  handleButton();
   ops.loopTick();
   ws.cleanupClients();
   delay(1);

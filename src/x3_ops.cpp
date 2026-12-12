@@ -2,6 +2,10 @@
 
 #include "config.h"
 #include "fw_ident.h"
+#include "nisa_logic.h"
+#include "storage.h"
+
+#include <time.h>
 
 #if defined(BOARD_HAS_PSRAM) || defined(CONFIG_SPIRAM)
 #include <esp_heap_caps.h>
@@ -26,25 +30,20 @@ void X3Ops::progress(const String &phase, uint32_t done, uint32_t total) {
   if (_sink) { OpEvent e; e.type = "progress"; e.phase = phase; e.done = done; e.total = total; _sink(e); }
 }
 void X3Ops::finish(bool ok, const String &msg) {
+  _lastResult = ok ? 1 : 0;
   if (_sink) { OpEvent e; e.type = "done"; e.ok = ok; e.text = msg; _sink(e); }
 }
 
-uint8_t X3Ops::backupByteAt(uint32_t i, bool original) const {
-  if (i >= BACKUP_LENGTH) return 0xFF;
-  if (original && _compatPatched && i >= 0x1420 && i < 0x1430) return _origCompat[i - 0x1420];
-  return _buf[i];
-}
-
-bool X3Ops::request(OpKind kind, OpMode mode, const String &mcuModel, String &why) {
-  if (_running || _pending) { why = "Another operation is already running."; return false; }
-  if ((kind == OpKind::flashFull || kind == OpKind::flashSlot0)) {
-    if (_bufLen == 0) { why = "No firmware uploaded."; return false; }
-    if (kind == OpKind::flashFull && _bufLen != BACKUP_LENGTH) {
-      why = "Full-image flash needs exactly 131072 bytes."; return false;
-    }
-    if (kind == OpKind::flashSlot0 && _bufLen > BACKUP_LENGTH - (SLOT0_BASE - FLASH_BASE)) {
-      why = "Slot-0 image is too large."; return false;
-    }
+bool X3Ops::request(OpKind kind, OpMode mode, const String &mcuModel, const String &file, String &why) {
+  if (_running || _pending) { why = "Es läuft bereits ein Vorgang."; return false; }
+  if (kind == OpKind::flashFull || kind == OpKind::flashSlot0) {
+    String path;
+    if (!sanitizeName(file, path)) { why = "Ungültiger Dateiname."; return false; }
+    if (!fileExists(path)) { why = String("Datei nicht gefunden: ") + path; return false; }
+    ImageKind ik = classifyImage(fileSize(path));
+    if (kind == OpKind::flashFull && ik != ImageKind::full) { why = "Vollimage muss genau 131072 Bytes haben."; return false; }
+    if (kind == OpKind::flashSlot0 && ik != ImageKind::slot0) { why = "Datei passt nicht als Slot-0-Image (1–126976 Bytes)."; return false; }
+    _file = path;
   }
   _kind = kind;
   _mode = mode;
@@ -83,8 +82,8 @@ void X3Ops::loopTick() {
   switch (k) {
     case OpKind::check: runCheck(m); break;
     case OpKind::dump: runDump(m); break;
-    case OpKind::flashFull: runFlash(m, false); break;
-    case OpKind::flashSlot0: runFlash(m, true); break;
+    case OpKind::flashFull: runFlash(m, false, _file); break;
+    case OpKind::flashSlot0: runFlash(m, true, _file); break;
     case OpKind::protectionCheck: runProtection(m); break;
     case OpKind::rescue: runRescue(m); break;
     case OpKind::compat: runCompat(m, _mcuModel); break;
@@ -111,65 +110,105 @@ void X3Ops::runCheck(OpMode m) {
   finish(true, String("Connected: ") + t.name);
 }
 
-void X3Ops::runDump(OpMode m) {
-  stage("Connecting");
-  TargetInfo t;
-  String err;
-  if (!connect(m, t, err)) { finish(false, String("Connect failed: ") + err); return; }
-  if (t.flashKB != 128) { finish(false, String("Backup needs a 128 KB AT32F415; detected ") + t.flashKB + " KB."); return; }
-  _haveBackup = false;
-  _compatPatched = false;
-  stage("Reading 128 KB");
+bool X3Ops::readChip(String &err) {
   log("[dump] reading 131072 bytes from 0x08000000");
-  // Read in 8 KB chunks so progress updates and the watchdog stays fed.
   const uint32_t CHUNK = 8192;
   for (uint32_t off = 0; off < BACKUP_LENGTH; off += CHUNK) {
-    if (_abort) { finish(false, "Aborted."); return; }
-    if (!_swd.readBlock(FLASH_BASE + off, _buf + off, CHUNK)) { finish(false, String("Read failed: ") + _swd.lastError()); return; }
+    if (_abort) { err = "Abgebrochen."; return false; }
+    if (!_swd.readBlock(FLASH_BASE + off, _buf + off, CHUNK)) { err = String("Lesefehler: ") + _swd.lastError(); return false; }
     progress("read", off + CHUNK, BACKUP_LENGTH);
     delay(0);
   }
   if (isSingleByte(_buf, BACKUP_LENGTH)) {
-    log("[dump] WARNING: image is a single repeated byte (read-protected or blank?)");
-    finish(false, "Dump is a single repeated byte — not a usable backup (read-protected? run Check protection).");
-    return;
+    err = "Chip liest sich als ein einziges Byte (leseschutz aktiv oder leer?) — kein brauchbares Backup.";
+    return false;
   }
-  _haveBackup = true;
   log(String("[dump] identity: ") + fwident::describe(_buf, BACKUP_LENGTH));
-  finish(true, "Backup complete — 131072 bytes. Download it from the Backup panel.");
+  return true;
 }
 
-void X3Ops::runFlash(OpMode m, bool slot0) {
-  stage("Connecting");
+bool X3Ops::saveBackup(String &path, String &err) {
+  uint32_t uid[3];
+  bool haveUid = _at32.readUid(uid);
+  if (haveUid) {
+    char b[40];
+    snprintf(b, sizeof b, "%08lX-%08lX-%08lX", (unsigned long)uid[0], (unsigned long)uid[1], (unsigned long)uid[2]);
+    log(String("[uid] ") + b);
+  } else {
+    log("[uid] konnte nicht gelesen werden");
+  }
+  time_t now = time(nullptr);
+  int64_t epoch = now > 1700000000 ? (int64_t)now : 0;
+  path = backupFileName(epoch, epoch ? 0 : nextSeq(), haveUid ? uid : nullptr);
+  if (!saveFile(path, _buf, BACKUP_LENGTH, err)) return false;
+  _lastBackup = path;
+  log(String("[backup] gespeichert: ") + path);
+  return true;
+}
+
+void X3Ops::runDump(OpMode m) {
+  stage("Verbinden");
   TargetInfo t;
   String err;
-  if (!connect(m, t, err)) { finish(false, String("Connect failed: ") + err); return; }
-  if (!t.writable) { finish(false, String("Writing needs a 128 KB AT32F415 (1 KB pages); detected ") + t.name); return; }
+  if (!connect(m, t, err)) { finish(false, String("Verbindung fehlgeschlagen: ") + err); return; }
+  if (t.flashKB != 128) { finish(false, String("Backup braucht einen AT32F415 mit 128 KB; erkannt: ") + t.flashKB + " KB."); return; }
+  stage("Lesen (128 KB)");
+  if (!readChip(err)) { finish(false, err); return; }
+  stage("Speichern");
+  String path;
+  if (!saveBackup(path, err)) { finish(false, String("Backup gelesen, aber nicht gespeichert: ") + err); return; }
+  finish(true, String("Backup fertig: ") + path);
+}
+
+void X3Ops::runFlash(OpMode m, bool slot0, const String &file) {
+  stage("Verbinden");
+  TargetInfo t;
+  String err;
+  if (!connect(m, t, err)) { finish(false, String("Verbindung fehlgeschlagen: ") + err); return; }
+  if (!t.writable) { finish(false, String("Schreiben braucht einen AT32F415 mit 128 KB (1-KB-Seiten); erkannt: ") + t.name); return; }
+
+  // 1) Mandatory backup — nothing is written unless it is safely on disk.
+  stage("Backup lesen");
+  if (!readChip(err)) { finish(false, err + " Nichts geschrieben."); return; }
+  stage("Backup speichern");
+  String bpath;
+  if (!saveBackup(bpath, err)) { finish(false, String("Backup nicht gespeichert: ") + err + " — nichts geschrieben."); return; }
+
+  // 2) Load the image to flash.
+  stage("Datei laden");
+  uint32_t len = 0;
+  if (!loadFile(file, _buf, BACKUP_LENGTH, len, err)) { finish(false, err + " — nichts geschrieben."); return; }
+  ImageKind ik = classifyImage(len);
+  if ((slot0 && ik != ImageKind::slot0) || (!slot0 && ik != ImageKind::full)) {
+    finish(false, "Dateigröße passt nicht zur Aktion — nichts geschrieben.");
+    return;
+  }
+  log(String("[flash] Datei: ") + file + " (" + len + " Bytes)");
 
   uint32_t base = slot0 ? SLOT0_BASE : FLASH_BASE;
-  uint32_t len = slot0 ? _bufLen : BACKUP_LENGTH;
+  if (_abort) { finish(false, "Abgebrochen — nichts geschrieben."); return; }
 
-  stage("Erasing");
+  stage("Löschen");
   if (!_at32.erase(base, len, [this](uint32_t d, uint32_t tot) { progress("erase", d, tot); })) {
-    finish(false, String("Erase failed: ") + _at32.lastError());
+    finish(false, String("Löschen fehlgeschlagen: ") + _at32.lastError() + " — Backup: " + bpath);
     return;
   }
   log("[flash] erased");
-  stage("Writing");
+  stage("Schreiben");
   if (!_at32.program(base, _buf, len, [this](uint32_t d, uint32_t tot) { progress("write", d, tot); })) {
-    finish(false, String("Write failed: ") + _at32.lastError());
+    finish(false, String("Schreiben fehlgeschlagen: ") + _at32.lastError() + " — Backup: " + bpath);
     return;
   }
   log(String("[flash] wrote ") + len + " bytes");
-  stage("Verifying");
+  stage("Prüfen");
   if (!_at32.verify(base, _buf, len, [this](uint32_t d, uint32_t tot) { progress("verify", d, tot); })) {
-    finish(false, String("Verify failed: ") + _at32.lastError());
+    finish(false, String("Prüfung fehlgeschlagen: ") + _at32.lastError() + " — Backup: " + bpath);
     return;
   }
   log("[flash] verified");
   _at32.resetRun();
   log("[target] reset, running");
-  finish(true, slot0 ? "Slot 0 flashed and verified." : "Full image flashed and verified.");
+  finish(true, String(slot0 ? "Slot 0 geflasht und geprüft. " : "Vollimage geflasht und geprüft. ") + "Backup: " + bpath);
 }
 
 void X3Ops::runProtection(OpMode m) {
@@ -207,33 +246,22 @@ void X3Ops::runCompat(OpMode m, const String &mcuModel) {
   if (!connect(m, t, err)) { finish(false, String("Connect failed: ") + err); return; }
   if (!t.writable) { finish(false, String("SHU compat needs a writable 128 KB AT32F415; detected ") + t.name); return; }
 
-  // Step 1 — read current firmware (this is also the safety backup).
-  _haveBackup = false;
-  _compatPatched = false;
-  stage("Backing up");
-  const uint32_t CHUNK = 8192;
-  for (uint32_t off = 0; off < BACKUP_LENGTH; off += CHUNK) {
-    if (_abort) { finish(false, "Aborted."); return; }
-    if (!_swd.readBlock(FLASH_BASE + off, _buf + off, CHUNK)) { finish(false, String("Backup read failed: ") + _swd.lastError()); return; }
-    progress("read", off + CHUNK, BACKUP_LENGTH);
-    delay(0);
-  }
-  if (isSingleByte(_buf, BACKUP_LENGTH)) { finish(false, "Chip did not read back as firmware (read-protected?). Nothing written."); return; }
-  _haveBackup = true;
-  log("[compat] original backup captured — download it from the Backup panel before relying on it.");
+  // Step 1 — read current firmware and save it as a backup file.
+  stage("Backup lesen");
+  if (!readChip(err)) { finish(false, err + " Nichts geschrieben."); return; }
+  String bpath;
+  if (!saveBackup(bpath, err)) { finish(false, String("Backup nicht gespeichert: ") + err + " — nichts geschrieben."); return; }
 
   // Step 2 — identity + version gates (same as desktop/web).
   stage("Identifying");
   fwident::CompatGate gate = fwident::evaluateCompat(_buf, BACKUP_LENGTH, mcuModel);
   log(String("[compat] ") + gate.message);
-  if (!gate.ok) { finish(false, gate.message + " (Backup was saved.)"); return; }
+  if (!gate.ok) { finish(false, gate.message + " (Backup gespeichert: " + bpath + ")"); return; }
   log(String("[compat] installed: ") + gate.model + " " + gate.type + " " + gate.version);
 
   // Step 3 — patch in place (saving the original 16 bytes for a clean restore).
   stage("Patching");
-  for (int i = 0; i < 16; i++) _origCompat[i] = _buf[0x1420 + i];
   if (!fwident::applyCompatPatch(_buf, BACKUP_LENGTH)) { finish(false, "Patch failed — chip NOT written."); return; }
-  _compatPatched = true;
   log("[compat] SHU signature written at 0x1420");
 
   // Step 4 — flash the patched image back.
@@ -244,7 +272,7 @@ void X3Ops::runCompat(OpMode m, const String &mcuModel) {
   }
   stage("Writing");
   if (!_at32.program(FLASH_BASE, _buf, BACKUP_LENGTH, [this](uint32_t d, uint32_t tot) { progress("write", d, tot); })) {
-    finish(false, String("Write failed: ") + _at32.lastError() + " — the original backup is downloadable.");
+    finish(false, String("Write failed: ") + _at32.lastError() + " — Backup: " + bpath);
     return;
   }
   stage("Verifying");
@@ -253,5 +281,5 @@ void X3Ops::runCompat(OpMode m, const String &mcuModel) {
     return;
   }
   _at32.resetRun();
-  finish(true, "SHU-compatible firmware flashed and verified. Original backup is downloadable.");
+  finish(true, String("SHU-kompatible Firmware geflasht und geprüft. Backup: ") + bpath);
 }

@@ -59,6 +59,9 @@ class At32 {
   // Read a word (debug register or memory) — the upstream "readDebugReg".
   bool readWord(uint32_t addr, uint32_t &out) { return _swd.readWord(addr, out); }
 
+  // 96-bit unique ID (AT32F415: 0x1FFFF7E8). False if unreadable.
+  bool readUid(uint32_t out[3]);
+
   // Full-flash / block read into [dst] (length bytes).
   bool readMem(uint32_t addr, uint8_t *dst, uint32_t length);
 

@@ -1,5 +1,8 @@
 // High-level x3utils operations, driven by the web UI.
 //
+// nisaflasher: every write is preceded by a full read saved as a backup file
+// on the ESP; flash images come from files on the ESP (storage.h).
+//
 // Mirrors the actions of the desktop/web app: Check, Backup (dump), Flash full,
 // Flash slot 0, Check protection, Unlock/rescue, and SHU compatible. A web
 // handler validates the request and queues ONE command; the blocking SWD work
@@ -37,19 +40,15 @@ class X3Ops {
   void setSink(OpSink sink) { _sink = sink; }
 
   // Queue a command. Returns false (with [why]) if one is already running or
-  // the request is invalid. [payload]/[payloadLen] is the uploaded image for
-  // the flash operations.
-  bool request(OpKind kind, OpMode mode, const String &mcuModel, String &why);
+  // the request is invalid. [file] ("/fw/…") is the image for flashFull /
+  // flashSlot0; ignored otherwise.
+  bool request(OpKind kind, OpMode mode, const String &mcuModel, const String &file, String &why);
 
-  // Upload buffer access for the web layer (flash/slot0 .bin upload).
-  uint8_t *uploadBuffer() { return _buf; }
-  uint32_t uploadCapacity() const { return BACKUP_LENGTH; }
-  void setUploadLength(uint32_t n) { _bufLen = n; }
-
-  // Backup download: fills up to BACKUP_LENGTH bytes; returns valid length, or
-  // 0 if no backup is available. [original] restores the pre-SHU-patch bytes.
-  uint32_t backupLength() const { return _haveBackup ? BACKUP_LENGTH : 0; }
-  uint8_t backupByteAt(uint32_t i, bool original) const;
+  // Path of the backup written by the most recent dump/flash/compat ("" none).
+  const String &lastBackupFile() const { return _lastBackup; }
+  // -1 = nothing run yet, 0 = last op failed, 1 = last op succeeded.
+  int lastResult() const { return _lastResult; }
+  void markFailed() { _lastResult = 0; }  // e.g. button pressed with no default file
 
   bool busy() const { return _running; }
   void abort() { _abort = true; }
@@ -66,7 +65,9 @@ class X3Ops {
 
   void runCheck(OpMode);
   void runDump(OpMode);
-  void runFlash(OpMode, bool slot0);
+  void runFlash(OpMode, bool slot0, const String &file);
+  bool readChip(String &err);              // 128 KB into _buf
+  bool saveBackup(String &path, String &err);  // _buf → /fw/backup_….bin
   void runProtection(OpMode);
   void runRescue(OpMode);
   void runCompat(OpMode, const String &mcuModel);
@@ -75,13 +76,10 @@ class X3Ops {
   At32 &_at32;
   OpSink _sink = nullptr;
 
-  uint8_t *_buf = nullptr;    // shared 128 KB buffer (dump / upload / compat)
-  uint32_t _bufLen = 0;       // valid length for a pending flash
-  bool _haveBackup = false;   // _buf holds a valid dump
-
-  // SHU-compat restore: the 16 bytes at 0x1420 before patching.
-  bool _compatPatched = false;
-  uint8_t _origCompat[16];
+  uint8_t *_buf = nullptr;    // shared 128 KB working buffer
+  String _lastBackup;
+  String _file;               // image to flash for the queued op
+  volatile int _lastResult = -1;
 
   volatile bool _pending = false;
   volatile bool _running = false;

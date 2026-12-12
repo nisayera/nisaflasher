@@ -424,3 +424,14 @@ bool At32::rescueUnlock(String &outError) {
   emit("[protection] FAP halfword programmed: 0x5AA5");
   return true;
 }
+
+bool At32::readUid(uint32_t out[3]) {
+  static const uint32_t UID_BASE = 0x1FFFF7E8UL;
+  for (int i = 0; i < 3; i++) {
+    if (!_swd.readWord(UID_BASE + 4 * i, out[i])) return false;
+  }
+  // All-ones / all-zeros means the read did not return a real ID.
+  bool allOnes = out[0] == 0xFFFFFFFF && out[1] == 0xFFFFFFFF && out[2] == 0xFFFFFFFF;
+  bool allZero = out[0] == 0 && out[1] == 0 && out[2] == 0;
+  return !(allOnes || allZero);
+}
