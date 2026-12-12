@@ -102,6 +102,9 @@ try:
         tab("t-act")
         check("Standard-Button danach wieder deaktiviert", pg.is_disabled("#flashDef"))
 
+        if pg.locator("details.card").count():
+            check("Gefährliche Aktionen sind eingeklappt", not pg.is_visible("#rescue"))
+            pg.click("details.card summary")
         dialogs.append("falsch")
         pg.click("#rescue"); pg.wait_for_timeout(300)
         check("Rescue mit falscher Eingabe läuft nicht", not any(o[0] == "rescue" for o in state()["ops"]))
