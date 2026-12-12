@@ -47,6 +47,9 @@ class X3Ops {
 
   // Path of the backup written by the most recent dump/flash/compat ("" none).
   const String &lastBackupFile() const { return _lastBackup; }
+  // uid12 of the chip seen last ("" = unknown) — the UI uses it to find that
+  // chip's first backup ("/fw/erstbackup_<uid12>.bin").
+  const String &lastUid() const { return _lastUid; }
   // -1 = nothing run yet, 0 = last op failed, 1 = last op succeeded.
   int lastResult() const { return _lastResult; }
   void markFailed() { _lastResult = 0; }  // e.g. button pressed with no default file
@@ -85,6 +88,8 @@ class X3Ops {
   static const uint32_t SEG_LEN = 65536;
   uint8_t *_seg[2] = {nullptr, nullptr};
   String _lastBackup;
+  String _lastUid;
+  void noteUid();  // read UID from the connected chip into _lastUid
   String _file;               // image to flash for the queued op
   volatile int _lastResult = -1;
 

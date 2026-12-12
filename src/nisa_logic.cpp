@@ -10,15 +10,21 @@ ImageKind classifyImage(uint32_t size) {
   return ImageKind::invalid;
 }
 
+String uid12(const uint32_t *uid) {
+  char full[20];
+  snprintf(full, sizeof full, "%08lx%08lx", (unsigned long)uid[1], (unsigned long)uid[2]);
+  return String(full + 4);  // last 12 hex digits
+}
+
+String firstBackupName(const uint32_t *uid) {
+  char name[48];
+  snprintf(name, sizeof name, "/fw/erstbackup_%s.bin", uid12(uid).c_str());
+  return String(name);
+}
+
 String backupFileName(int64_t epoch, uint32_t seq, const uint32_t *uid) {
   char id[24];
-  if (uid) {
-    char full[20];
-    snprintf(full, sizeof full, "%08lx%08lx", (unsigned long)uid[1], (unsigned long)uid[2]);
-    snprintf(id, sizeof id, "%s", full + 4);  // last 12 hex digits
-  } else {
-    snprintf(id, sizeof id, "uid-unbekannt");
-  }
+  snprintf(id, sizeof id, "%s", uid ? uid12(uid).c_str() : "uid-unbekannt");
   char name[80];
   if (epoch > 0) {
     time_t t = (time_t)epoch;
@@ -72,7 +78,7 @@ uint32_t ledColor(LedState s, uint32_t nowMs) {
 bool uploadNameAllowed(const String &path) {
   const char *s = path.c_str();
   if (strncmp(s, "/fw/", 4) == 0) s += 4;
-  return strncasecmp(s, "backup_", 7) != 0;
+  return strncasecmp(s, "backup_", 7) != 0 && strncasecmp(s, "erstbackup_", 11) != 0;
 }
 
 bool monoLed(LedState s, uint32_t nowMs) {

@@ -228,6 +228,7 @@ static void routes() {
     doc["target"] = (tn.length() && tn != "unknown") ? tn : "kein Ziel";
     doc["lastResult"] = ops.lastResult();
     doc["lastBackup"] = ops.lastBackupFile();
+    doc["uid"] = ops.lastUid();
     doc["default"] = defaultFile();
     doc["free"] = freeBytes();
     doc["total"] = totalBytes();

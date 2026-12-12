@@ -125,15 +125,16 @@ static bool isSingleByte(const uint8_t *b, uint32_t n) {
 }
 
 void X3Ops::runCheck(OpMode m) {
-  stage("Connecting");
+  stage("Verbinden");
   TargetInfo t;
   String err;
-  if (!connect(m, t, err)) { finish(false, String("Connect failed: ") + err); return; }
+  if (!connect(m, t, err)) { finish(false, String("Verbindung fehlgeschlagen: ") + err); return; }
   uint32_t usd;
   if (_at32.readWord(0x4002201CUL, usd)) {
     log(String("[check] FLASH_USD=0x") + String(usd, HEX) + " FAP=" + String((usd >> 1) & 1));
   }
-  finish(true, String("Connected: ") + t.name);
+  noteUid();
+  finish(true, String("Verbunden: ") + t.name + (_lastUid.length() ? String(" · Chip-ID ") + _lastUid : String("")));
 }
 
 bool X3Ops::readChip(String &err) {
@@ -180,6 +181,11 @@ bool X3Ops::writeImage(uint32_t base, uint32_t len, String &err) {
   return true;
 }
 
+void X3Ops::noteUid() {
+  uint32_t uid[3];
+  _lastUid = _at32.readUid(uid) ? uid12(uid) : String("");
+}
+
 bool X3Ops::saveBackup(String &path, String &err) {
   uint32_t uid[3];
   bool haveUid = _at32.readUid(uid);
@@ -187,12 +193,17 @@ bool X3Ops::saveBackup(String &path, String &err) {
     char b[40];
     snprintf(b, sizeof b, "%08lX-%08lX-%08lX", (unsigned long)uid[0], (unsigned long)uid[1], (unsigned long)uid[2]);
     log(String("[uid] ") + b);
+    _lastUid = uid12(uid);
   } else {
     log("[uid] konnte nicht gelesen werden");
+    _lastUid = "";
   }
   time_t now = time(nullptr);
   int64_t epoch = now > 1700000000 ? (int64_t)now : 0;
-  path = backupFileName(epoch, epoch ? 0 : nextSeq(), haveUid ? uid : nullptr);
+  // The very first backup of a chip becomes its protected restore point.
+  bool first = haveUid && !fileExists(firstBackupName(uid));
+  path = first ? firstBackupName(uid) : backupFileName(epoch, epoch ? 0 : nextSeq(), haveUid ? uid : nullptr);
+  if (first) log("[backup] erstes Backup dieses Chips → wird als Erstbackup aufbewahrt");
   if (!saveSegments(path, _seg, SEG_LEN, 2, BACKUP_LENGTH, err)) return false;
   _lastBackup = path;
   log(String("[backup] gespeichert: ") + path);
@@ -249,39 +260,39 @@ void X3Ops::runFlash(OpMode m, bool slot0, const String &file) {
 }
 
 void X3Ops::runProtection(OpMode m) {
-  stage("Connecting");
+  stage("Verbinden");
   TargetInfo t;
   String err;
-  if (!connect(m, t, err)) { finish(false, String("Connect failed: ") + err); return; }
-  stage("Reading protection");
+  if (!connect(m, t, err)) { finish(false, String("Verbindung fehlgeschlagen: ") + err); return; }
+  stage("Leseschutz lesen");
   String evidence;
   ProtectionVerdict v = _at32.checkProtection(evidence);
   log(String("[protection] ") + evidence);
   switch (v) {
-    case ProtectionVerdict::notProtected: finish(true, "NOT read-protected — flash is readable."); break;
-    case ProtectionVerdict::protectedRdp: finish(true, "READ PROTECTED (FAP enabled). Use Unlock/Rescue to clear it (this mass-erases)."); break;
-    default: finish(false, "INCONCLUSIVE — signals disagree or the target could not be read reliably."); break;
+    case ProtectionVerdict::notProtected: finish(true, "Kein Leseschutz — der Chip ist lesbar."); break;
+    case ProtectionVerdict::protectedRdp: finish(true, "Leseschutz AKTIV. Nur Unlock/Rescue hilft – das löscht den ganzen Chip."); break;
+    default: finish(false, "Unklar – der Chip ließ sich nicht sicher lesen. Kabel prüfen und wiederholen."); break;
   }
 }
 
 void X3Ops::runRescue(OpMode m) {
-  stage("Connecting");
+  stage("Verbinden");
   TargetInfo t;
   String err;
   // Rescue wants the under-reset catch when nRST is available.
-  if (!connect(m, t, err)) { finish(false, String("Connect failed: ") + err); return; }
-  stage("Unlocking");
+  if (!connect(m, t, err)) { finish(false, String("Verbindung fehlgeschlagen: ") + err); return; }
+  stage("Entsperren");
   String rerr;
-  if (!_at32.rescueUnlock(rerr)) { finish(false, String("Rescue failed: ") + rerr); return; }
-  finish(true, "FAP cleared — the chip mass-erased its flash and reset. Power-cycle, reconnect, then Check protection and Flash Only a known-good image.");
+  if (!_at32.rescueUnlock(rerr)) { finish(false, String("Rescue fehlgeschlagen: ") + rerr); return; }
+  finish(true, "Leseschutz entfernt, Chip ist jetzt leer. Strom kurz trennen, neu verbinden und ein Vollimage (z. B. dein Erstbackup) flashen.");
 }
 
 void X3Ops::runCompat(OpMode m, const String &mcuModel) {
-  stage("Connecting");
+  stage("Verbinden");
   TargetInfo t;
   String err;
-  if (!connect(m, t, err)) { finish(false, String("Connect failed: ") + err); return; }
-  if (!t.writable) { finish(false, String("SHU compat needs a writable 128 KB AT32F415; detected ") + t.name); return; }
+  if (!connect(m, t, err)) { finish(false, String("Verbindung fehlgeschlagen: ") + err); return; }
+  if (!t.writable) { finish(false, String("SHU-Patch braucht einen beschreibbaren AT32F415 (128 KB); erkannt: ") + t.name); return; }
 
   // Step 1 — read current firmware and save it as a backup file.
   stage("Backup lesen");
@@ -290,15 +301,15 @@ void X3Ops::runCompat(OpMode m, const String &mcuModel) {
   if (!saveBackup(bpath, err)) { finish(false, String("Backup nicht gespeichert: ") + err + " — nichts geschrieben."); return; }
 
   // Step 2 — identity + version gates (same as desktop/web).
-  stage("Identifying");
+  stage("Firmware erkennen");
   fwident::CompatGate gate = fwident::evaluateCompat(_seg[0], SEG_LEN, mcuModel);
   log(String("[compat] ") + gate.message);
   if (!gate.ok) { finish(false, gate.message + " (Backup gespeichert: " + bpath + ")"); return; }
   log(String("[compat] installed: ") + gate.model + " " + gate.type + " " + gate.version);
 
   // Step 3 — patch in place (saving the original 16 bytes for a clean restore).
-  stage("Patching");
-  if (!fwident::applyCompatPatch(_seg[0], SEG_LEN)) { finish(false, "Patch failed — chip NOT written."); return; }
+  stage("Patchen");
+  if (!fwident::applyCompatPatch(_seg[0], SEG_LEN)) { finish(false, "Patch fehlgeschlagen — nichts geschrieben."); return; }
   log("[compat] SHU signature written at 0x1420");
 
   // Step 4 — flash the patched image back.

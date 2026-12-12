@@ -153,6 +153,54 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
 .hide{display:none!important}
 @media (min-width:720px){.wrap{padding-top:24px}.hero{padding:30px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* assistant */
+.say{font-size:14.5px;color:var(--fg);max-width:30em;margin:0 auto}
+.hintbox{margin-top:14px;text-align:left;font-size:13.5px;line-height:1.5;color:#ffd0d7;background:rgba(255,163,177,.08);
+  border:1px solid rgba(255,163,177,.3);border-radius:var(--r-md);padding:11px 13px}
+.steps{list-style:none;padding:6px 16px}
+.steps>li{border-top:1px solid var(--hair);padding:13px 0}
+.steps>li:first-child{border-top:0}
+.sh{display:flex;gap:12px;align-items:center}
+.sh i{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 13px var(--round);font-style:normal;
+  color:var(--muted);background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--hair)}
+.sh b{display:block;font:600 15px/1.25 var(--round)}
+.sh small{display:block;color:var(--muted);font-size:12.5px;margin-top:1px;overflow-wrap:anywhere}
+.steps li.cur .sh i{color:#140d24;background:linear-gradient(180deg,#e2d6ff,#b49cff);box-shadow:0 6px 16px -6px rgba(180,156,255,.8)}
+.steps li.cur .sh b{color:var(--lilac)}
+.steps li.done .sh i{color:#0d2a1d;background:var(--ok);box-shadow:none;font-size:0}
+.steps li.done .sh i::after{content:"✓";font-size:14px}
+.sb{display:none;padding:10px 0 2px 40px;font-size:14px;color:#d8d2e8}
+.steps li.cur .sb,#w2.done .sb,#w4.done .sb{display:block}
+#w2.done .sb p,#w4.done .sb>p{display:none}
+.sb p{margin:0 0 10px}
+.sb a{color:var(--lilac)}
+.sb a.btn{color:#140d24}.sb a.btn.ghost{color:var(--lilac)}
+#wiring{width:100%;max-width:360px;display:block;margin:2px 0 10px}
+#wiring .box{fill:rgba(255,255,255,.03);stroke:var(--mist-line)}
+#wiring .bt{fill:var(--fg);font:600 13px var(--round);text-anchor:middle}
+#wiring .pl{fill:var(--muted);font:11px var(--sans)}
+#wiring .pd{fill:var(--lilac)}
+#wiring .wr{fill:none;stroke:var(--lilac);stroke-width:2}
+#wiring .wr.g{stroke:var(--subtle)}
+.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font:700 14px var(--round);border:0;cursor:pointer;
+  border-radius:12px;padding:11px 15px;background:linear-gradient(180deg,#d9c9ff,#b49cff);color:#140d24}
+.btn.ghost{background:var(--mist);color:var(--lilac);box-shadow:inset 0 0 0 1px var(--mist-line)}
+.btn:disabled{opacity:.4}
+.wrapr{flex-wrap:wrap}
+.pick{display:grid;gap:8px;margin-bottom:4px}
+.opt{display:block;text-align:left;width:100%;background:rgba(255,255,255,.03);border:1px solid var(--hair);border-radius:12px;padding:11px 12px;cursor:pointer;color:var(--fg)}
+.opt span{font-weight:600;overflow-wrap:anywhere}
+.opt small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.opt.on{border-color:var(--mist-line);background:var(--mist);box-shadow:inset 0 0 0 1px var(--mist-line)}
+.opt.on span{color:var(--lilac)}
+.check{margin:4px 0 0;padding-left:18px}
+.check li{margin:5px 0}
+.check li::marker{color:var(--ok)}
+.gloss{margin:0;font-size:13.5px}
+.gloss dt{font-weight:600;color:var(--lilac);margin-top:10px}
+.gloss dt:first-child{margin-top:0}
+.gloss dd{margin:2px 0 0;color:#d8d2e8}
+
 </style>
 </head>
 <body>
@@ -165,55 +213,78 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
   </div>
 </header>
 
-<section class="tab on" id="t-act">
+<!-- ═════════ Assistent ═════════ -->
+<section class="tab on" id="t-wiz">
   <div class="glass hero" id="hero">
     <div class="ring" id="ring">
-      <button id="flashDef" disabled>
+      <button id="wizGo">
         <em id="pct" class="hide">0%</em>
-        <b id="ringTitle">Standard flashen</b>
-        <span id="ringSub">Backup · schreiben · prüfen</span>
+        <b id="ringTitle">Verbindung prüfen</b>
+        <span id="ringSub">Schritt 1 von 4</span>
       </button>
     </div>
-    <div id="defName" class="none">Keine Standard-Datei – unter „Dateien“ mit ★ wählen</div>
+    <div id="wizSay" class="say">Steck die vier Drähte an die VCU und tippe auf den Ring.</div>
     <div id="stage">Bereit</div>
     <div class="bar"><div id="prog"></div></div>
+    <div id="hint" class="hintbox hide"></div>
   </div>
+
+  <ol class="glass card steps" id="wiz">
+    <li id="w1" class="cur">
+      <div class="sh"><i>1</i><div><b>Anschließen</b><small id="w1s">ESP mit der VCU verbinden</small></div></div>
+      <div class="sb">
+        <svg id="wiring" viewBox="0 0 320 150" role="img" aria-label="Verdrahtung ESP32 zu VCU">
+          <rect x="8" y="10" width="96" height="130" rx="12" class="box"/><text x="56" y="32" class="bt">ESP32</text>
+          <rect x="216" y="10" width="96" height="130" rx="12" class="box"/><text x="264" y="32" class="bt">VCU</text>
+          <g id="wires"></g>
+        </svg>
+        <p>Die VCU braucht Strom aus <b>einer</b> Quelle (Roller-Akku <i>oder</i> 3,3 V vom ESP, nie beides). Klappt „Normal“ nicht, nimm <b>Unter Reset</b>: Dann hält der ESP den Chip über nRST/C45 kurz an, bevor er sich verbindet.</p>
+        <div class="seg" id="modeSeg2">
+          <button data-mode="normal" class="on">Normal</button>
+          <button data-mode="reset">Unter Reset</button>
+        </div>
+      </div>
+    </li>
+    <li id="w2">
+      <div class="sh"><i>2</i><div><b>Original sichern</b><small id="w2s">Backup ziehen und aufs Handy speichern</small></div></div>
+      <div class="sb">
+        <p>Liest die kompletten 128 KB aus dem Chip. Das allererste Backup eines Chips wird als <b>Erstbackup</b> aufbewahrt und nie überschrieben – damit kommst du immer zurück.</p>
+        <div class="row wrapr">
+          <a class="btn" id="bkDl" href="#" download>Aufs Handy speichern</a>
+          <button class="btn ghost" id="bkSkip">Weiter ohne neues Backup</button>
+        </div>
+      </div>
+    </li>
+    <li id="w3">
+      <div class="sh"><i>3</i><div><b>Firmware wählen</b><small id="w3s">Welche Datei soll drauf?</small></div></div>
+      <div class="sb">
+        <p>Eigene Firmware baust du auf <a href="https://x3fw.win" target="_blank" rel="noopener">x3fw.win</a> (Roller „ZT3 Pro“, Ziel „VCU“, „Firmware erstellen“) und lädst sie hier hoch. <b>Vollimage</b> = genau 128 KB, ersetzt alles. <b>Slot 0</b> = kleiner, lässt die Geräte-Daten am Anfang unangetastet.</p>
+        <div id="fwPick" class="pick"></div>
+        <button class="drop" id="upBtn2">Firmware hochladen<small>.bin · nur A–Z, 0–9, . _ -</small></button>
+      </div>
+    </li>
+    <li id="w4">
+      <div class="sh"><i>4</i><div><b>Flashen</b><small id="w4s">Backup, schreiben, prüfen – automatisch</small></div></div>
+      <div class="sb">
+        <p>Tipp auf den Ring. Vor dem Schreiben zieht der ESP noch ein Sicherheits-Backup, danach vergleicht er jedes Byte. Nicht abstecken, solange der Ring läuft.</p>
+        <ul class="check hide" id="after">
+          <li>Drähte ab, VCU wieder einbauen und Stecker prüfen.</li>
+          <li>Roller einschalten – startet er normal, passt alles.</li>
+          <li>In der App Firmware-Version und Einstellungen prüfen.</li>
+          <li>Probleme? Unten „Zurück auf Erstbackup“.</li>
+        </ul>
+      </div>
+    </li>
+  </ol>
 
   <div class="glass card">
-    <h2>Verbindung</h2>
-    <div class="seg" id="modeSeg">
-      <button data-mode="normal" class="on">Normal</button>
-      <button data-mode="reset">Unter Reset</button>
-      <button data-mode="race">Power-Race</button>
-    </div>
-    <div class="grid" style="margin-top:10px">
-      <button class="act" data-op="check">Verbindung prüfen<small>nur lesen</small></button>
-      <button class="act" data-op="dump">Backup ziehen<small>128 KB als Datei speichern</small></button>
-      <button class="act" data-op="protectionCheck">Leseschutz prüfen<small>nur lesen</small></button>
-      <button class="act" id="flashOther">Andere Datei flashen<small>aus der Dateiliste</small></button>
-    </div>
+    <div class="row between"><h2 style="margin:0">Zurück auf Erstbackup</h2><span class="sub" id="rsSub">kein Chip erkannt</span></div>
+    <p class="sub" style="margin:8px 0 12px">Spielt den Stand zurück, den nisaflasher als erstes von genau diesem Chip gesichert hat.</p>
+    <button class="act" id="restore" disabled>Erstbackup flashen<small id="rsFile">erst Schritt 1 machen</small></button>
   </div>
-
-  <div class="glass card">
-    <div class="row between" style="margin-bottom:10px">
-      <h2 style="margin:0">Live-Log</h2>
-      <button id="abort" class="act danger hide" style="width:auto;padding:7px 13px">Abbrechen</button>
-    </div>
-    <pre class="log" id="live">Noch nichts passiert.</pre>
-  </div>
-
-  <details class="glass card">
-    <summary><h2>Spezial <small>SHU-Patch, Rescue</small></h2></summary>
-    <select id="mcuModel"></select>
-    <div class="sub" style="margin:8px 0 10px">SHU-kompatibel liest die Firmware, patcht sie und schreibt sie zurück – nur Werks-Firmware.</div>
-    <div class="grid">
-      <button class="act" data-op="compat">SHU-kompatibel<small>mit Sicherheitsprüfungen</small></button>
-      <button class="act danger" id="rescue">Unlock / Rescue<small>löscht den ganzen Chip</small></button>
-    </div>
-    <div class="note">Schreibt direkt in die VCU. Nur eine Stromquelle, nur 3,3 V. Vor jedem Schreiben wird automatisch ein Backup gespeichert.</div>
-  </details>
 </section>
 
+<!-- ═════════ Dateien ═════════ -->
 <section class="tab" id="t-files">
   <div class="glass card">
     <div class="row between"><h2 style="margin:0">Speicher</h2><span class="sub" id="space">–</span></div>
@@ -223,12 +294,49 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
     <div class="bar hide" id="upBar"><div id="upProg"></div></div>
   </div>
   <div class="glass card">
-    <h2>Dateien</h2>
+    <h2>Dateien <small>★ = Standard für den Knopf am Gehäuse</small></h2>
     <ul class="files" id="fileList"><li class="sub">Lädt …</li></ul>
   </div>
 </section>
 
-<section class="tab" id="t-log">
+<!-- ═════════ Profi ═════════ -->
+<section class="tab" id="t-pro">
+  <div class="glass card">
+    <h2>Standard-Datei <small>auch per Knopf: 3 s halten</small></h2>
+    <div id="defName" class="none">Keine – unter „Dateien“ mit ★ wählen</div>
+    <button class="act primary" id="flashDef" style="margin-top:12px" disabled>Standard flashen<small>Backup · schreiben · prüfen</small></button>
+  </div>
+  <div class="glass card">
+    <h2>Einzelaktionen</h2>
+    <div class="seg" id="modeSeg">
+      <button data-mode="normal" class="on">Normal</button>
+      <button data-mode="reset">Unter Reset</button>
+      <button data-mode="race">Power-Race</button>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <button class="act" data-op="check">Verbindung prüfen<small>nur lesen</small></button>
+      <button class="act" data-op="dump">Backup ziehen<small>128 KB als Datei</small></button>
+      <button class="act" data-op="protectionCheck">Leseschutz prüfen<small>nur lesen</small></button>
+      <button class="act" id="flashOther">Andere Datei flashen<small>aus der Dateiliste</small></button>
+    </div>
+    <p class="sub" style="margin:10px 0 0"><b>Power-Race:</b> verbindet in dem Moment, in dem die VCU Strom bekommt – für Chips, die SWD im Betrieb sperren.</p>
+  </div>
+  <div class="glass card">
+    <div class="row between" style="margin-bottom:10px">
+      <h2 style="margin:0">Live-Log</h2>
+      <button id="abort" class="act danger hide" style="width:auto;padding:7px 13px">Abbrechen</button>
+    </div>
+    <pre class="log" id="live">Noch nichts passiert.</pre>
+  </div>
+  <details class="glass card">
+    <summary><h2>Spezial <small>SHU-Patch, Rescue</small></h2></summary>
+    <select id="mcuModel"></select>
+    <div class="sub" style="margin:8px 0 10px">SHU-kompatibel liest die Firmware, patcht sie und schreibt sie zurück – nur Werks-Firmware. Rescue entfernt einen Leseschutz, löscht dabei aber den ganzen Chip.</div>
+    <div class="grid">
+      <button class="act" data-op="compat">SHU-kompatibel<small>mit Sicherheitsprüfungen</small></button>
+      <button class="act danger" id="rescue">Unlock / Rescue<small>löscht den ganzen Chip</small></button>
+    </div>
+  </details>
   <div class="glass card">
     <div class="row between" style="margin-bottom:10px">
       <h2 style="margin:0">Log-Datei</h2>
@@ -237,10 +345,11 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
         <a class="ib" href="/api/log.txt?download=1" title="Herunterladen">↓</a>
       </div>
     </div>
-    <pre class="log" id="logFile" style="height:62vh"></pre>
+    <pre class="log" id="logFile" style="height:40vh"></pre>
   </div>
 </section>
 
+<!-- ═════════ Einstellungen ═════════ -->
 <section class="tab" id="t-set">
   <div class="glass card">
     <h2>WLAN</h2>
@@ -278,163 +387,226 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
     <select id="ledRgb"><option value="mono">Einfarbig (Board-LED, Blinkmuster)</option><option value="rgb">RGB (WS2812)</option></select>
     <div class="sub" style="margin-top:8px">Bei „no ACK“ oder Parity-Fehlern den SWD-Halbtakt auf 1–3 erhöhen.</div>
   </div>
+  <div class="glass card">
+    <h2>Kurz erklärt</h2>
+    <dl class="gloss">
+      <dt>VCU</dt><dd>Das Steuergerät im Roller, das Tempo, Modi und Licht regelt. Darauf läuft die Firmware, die du flashst.</dd>
+      <dt>SWD</dt><dd>Die Debug-Schnittstelle des Chips: SWCLK (Takt), SWDIO (Daten), GND. Darüber liest und schreibt der ESP.</dd>
+      <dt>nRST / C45</dt><dd>Reset-Leitung. Damit kann der ESP den Chip anhalten, bevor seine Firmware SWD abschaltet.</dd>
+      <dt>Vollimage / Slot 0</dt><dd>Vollimage = die ganzen 128 KB. Slot 0 = nur der Programmteil ab 0x1000, Geräte-Daten davor bleiben.</dd>
+      <dt>Erstbackup</dt><dd>Das erste Backup eines Chips. Wird nie überschrieben – dein Rückweg.</dd>
+      <dt>Rescue</dt><dd>Entfernt einen Leseschutz durch komplettes Löschen. Danach muss ein Vollimage drauf.</dd>
+    </dl>
+  </div>
   <button class="act primary" id="saveCfg">Speichern und neu starten</button>
 </section>
 </div>
 
 <nav id="nav" class="glass">
-  <button data-tab="t-act" class="on">Flashen</button>
+  <button data-tab="t-wiz" class="on">Assistent</button>
   <button data-tab="t-files">Dateien</button>
-  <button data-tab="t-log">Log</button>
+  <button data-tab="t-pro">Profi</button>
   <button data-tab="t-set">Einstellungen</button>
 </nav>
 <div class="toast" id="toast" role="status"></div>
 <script>
-let mode="normal",busy=false,files=[],def="";
-const $=s=>document.querySelector(s),live=$("#live");
-const short=p=>p.replace(/^\/fw\//,"");
+let mode="normal",busy=false,files=[],def="",uid="",cfg={};
+const W={connected:false,backup:"",file:"",pending:"",flashed:false,skip:false};
+const $=s=>document.querySelector(s),live=$("#live"),hero=$("#hero"),ring=$("#ring");
+const short=p=>(p||"").replace(/^\/fw\//,"");
 const kb=n=>(n/1024).toFixed(n<10240?1:0)+" KB";
-function toast(m,k){const t=$("#toast");t.textContent=m;t.className="toast show "+(k||"");clearTimeout(t._t);t._t=setTimeout(()=>t.className="toast",3500);}
-function addLog(l){live.textContent+=l+"\n";live.scrollTop=live.scrollHeight;}
+const isBackup=n=>/^(erst)?backup_/i.test(short(n));
+const firstName=()=>uid?"/fw/erstbackup_"+uid+".bin":"";
+function toast(m,k){const t=$("#toast");t.textContent=m;t.className="toast show "+(k||"");clearTimeout(t._t);t._t=setTimeout(()=>t.className="toast",3800);}
+function addLog(l){if(live.textContent==="Noch nichts passiert.")live.textContent="";live.textContent+=l+"\n";live.scrollTop=live.scrollHeight;}
 function post(url,body){return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(r=>r.json());}
-const hero=$("#hero"),ring=$("#ring");
 function setRing(p){ring.style.setProperty("--p",p);$("#pct").textContent=Math.round(p)+"%";$("#prog").style.width=p+"%";}
-function setBusy(b){busy=b;document.querySelectorAll("button.act").forEach(x=>{if(x.id!=="abort")x.disabled=b;});
-  $("#flashDef").disabled=b||!def;
-  hero.classList.toggle("busy",b);if(b)hero.classList.remove("ok","bad");
-  $("#pct").classList.toggle("hide",!b);$("#ringSub").textContent=b?"läuft …":"Backup · schreiben · prüfen";
-  $("#ringTitle").textContent=b?"":"Standard flashen";$("#ringTitle").classList.toggle("hide",b);
-  $("#abort").classList.toggle("hide",!b);$("#sdot").className="dot "+(b?"busy":"");$("#sstate").textContent=b?"läuft":"bereit";}
+function hintFor(t){t=(t||"").toLowerCase();
+  if(/no ack|verbindung fehlgeschlagen|idcode|parity|swd/.test(t))return"Keine Antwort vom Chip. Prüfe GND und die Drähte SWCLK/SWDIO, ob die VCU Strom hat (nur eine Quelle) – und versuch „Unter Reset“ mit angeschlossenem nRST/C45.";
+  if(/leseschutz aktiv|einziges byte|lesegeschützt|read-protected/.test(t))return"Der Chip ist lesegeschützt. Lesen geht nicht – nur Rescue (Profi → Spezial) hilft, das löscht aber alles. Danach ein Vollimage flashen.";
+  if(/speicher voll|nicht genug speicher/.test(t))return"Der Speicher auf dem ESP ist voll. Unter „Dateien“ alte Backups aufs Handy speichern und löschen.";
+  if(/prüfung fehlgeschlagen|schreiben fehlgeschlagen|löschen fehlgeschlagen/.test(t))return"Beim Schreiben ging etwas schief. Nicht abstecken! Verbindung prüfen und nochmal flashen – oder „Zurück auf Erstbackup“. Dein Backup ist gespeichert.";
+  if(/dateigröße|vollimage muss|slot-0|passt nicht/.test(t))return"Die Datei passt nicht: Vollimage muss genau 128 KB haben, Slot 0 ist kleiner.";
+  if(/arbeitsspeicher/.test(t))return"Dem ESP fehlt Arbeitsspeicher. Einmal neu starten (EN-Taste).";
+  if(/128 kb|at32f415/.test(t))return"Erkannt wurde kein AT32F415 mit 128 KB (ZT3/G3/F3-VCU). Richtige Platine und richtige Pads?";
+  return"Mehr Details stehen im Tab „Profi“ im Log.";}
+function showHint(t){const h=$("#hint");if(!t){h.classList.add("hide");return;}h.textContent=t;h.classList.remove("hide");}
+
+function setBusy(b){busy=b;document.querySelectorAll("button.act,.btn").forEach(x=>{if(x.id!=="abort")x.disabled=b;});
+  hero.classList.toggle("busy",b);if(b){hero.classList.remove("ok","bad");showHint("");}
+  $("#pct").classList.toggle("hide",!b);$("#ringTitle").classList.toggle("hide",b);
+  $("#abort").classList.toggle("hide",!b);$("#sdot").className="dot "+(b?"busy":"");$("#sstate").textContent=b?"läuft":"bereit";
+  if(!b){renderWiz();showDefault();}}
 function setResult(r){if(busy)return;$("#sdot").className="dot "+(r===1?"ok":r===0?"bad":"");$("#sstate").textContent=r===1?"OK":r===0?"Fehler":"bereit";
   hero.classList.toggle("ok",r===1);hero.classList.toggle("bad",r===0);if(r===1||r===0)setRing(100);}
+function setMode(m){mode=m;document.querySelectorAll("#modeSeg button,#modeSeg2 button").forEach(x=>x.classList.toggle("on",x.dataset.mode===m));}
 
-// Tabs
-$("#nav").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
-  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x===b));
-  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id===b.dataset.tab));
-  window.scrollTo(0,0);if(b.dataset.tab==="t-files")loadFiles();if(b.dataset.tab==="t-log")loadLog();});
-$("#modeSeg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;mode=b.dataset.mode;
-  $("#modeSeg").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));});
+// ── Tabs
+function openTab(t){document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab===t));
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.id===t));window.scrollTo(0,0);
+  if(t==="t-files")loadFiles();if(t==="t-pro")loadLog();}
+$("#nav").addEventListener("click",e=>{const b=e.target.closest("button");if(b)openTab(b.dataset.tab);});
+["#modeSeg","#modeSeg2"].forEach(id=>$(id).addEventListener("click",e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.mode);}));
 
-// Operations
-function startOp(kind,file){
-  if(busy)return;
-  live.textContent="";setRing(0);$("#stage").textContent="Startet …";setBusy(true);
+// ── Assistent
+function wizStep(){if(!W.connected)return 1;if(!W.backup&&!W.skip)return 2;if(!W.file||!files.some(f=>f.name===W.file))return 3;return 4;}
+function renderWiz(){
+  const st=wizStep(),haveFirst=uid&&files.some(f=>f.name===firstName());
+  const key=st+"|"+W.flashed;
+  if(!busy&&W.lastKey!==undefined&&W.lastKey!==key&&!W.flashed){hero.classList.remove("ok","bad");setRing(0);$("#stage").textContent="Bereit";}
+  W.lastKey=key;
+  for(let i=1;i<=4;i++){const li=$("#w"+i);li.classList.toggle("done",i<st||(i===4&&W.flashed));li.classList.toggle("cur",i===st&&!(i===4&&W.flashed));}
+  $("#w1s").textContent=W.connected?"Verbunden"+(uid?" · Chip "+uid:""):"ESP mit der VCU verbinden";
+  $("#w2s").textContent=W.backup?"Gesichert: "+short(W.backup):(W.skip?"Übersprungen – Erstbackup vorhanden":"Backup ziehen und aufs Handy speichern");
+  $("#w3s").textContent=W.file?short(W.file)+" · "+kindOf(W.file):"Welche Datei soll drauf?";
+  $("#w4s").textContent=W.flashed?"Geflasht und geprüft ✓":"Backup, schreiben, prüfen – automatisch";
+  const dl=$("#bkDl"),bk=W.backup||(haveFirst?firstName():"");
+  dl.classList.toggle("hide",!bk);if(bk){dl.href="/api/file?name="+encodeURIComponent(short(bk));dl.setAttribute("download",short(bk));dl.textContent=short(bk).startsWith("erst")?"Erstbackup aufs Handy speichern":"Backup aufs Handy speichern";}
+  $("#bkSkip").classList.toggle("hide",!(haveFirst&&!W.backup&&!W.skip));
+  $("#after").classList.toggle("hide",!W.flashed);
+  const T={1:["Verbindung prüfen","Schritt 1 von 4","Steck die Drähte an die VCU (siehe Skizze) und tippe auf den Ring."],
+    2:["Backup ziehen","Schritt 2 von 4","Verbunden. Jetzt das Original sichern – dauert ein paar Sekunden."],
+    3:["Firmware wählen","unten auswählen","Gesichert. Wähle unten die Firmware, die drauf soll, oder lade sie hoch."],
+    4:["Flashen",short(W.file),"Alles bereit. Tippe auf den Ring zum Flashen."]};
+  let [t,sub,say]=T[st];
+  if(W.flashed){t="Fertig";sub="nochmal flashen?";say="Geflasht und Byte für Byte geprüft. Jetzt die Checkliste unten abarbeiten.";}
+  if(!busy){$("#ringTitle").textContent=t;$("#ringSub").textContent=sub;$("#wizGo").disabled=st===3&&!W.flashed;}
+  $("#wizSay").textContent=say;
+  // restore card
+  const rb=$("#restore");rb.disabled=busy||!haveFirst;
+  $("#rsSub").textContent=uid?"Chip "+uid:"kein Chip erkannt";
+  $("#rsFile").textContent=haveFirst?short(firstName()):(uid?"noch kein Erstbackup für diesen Chip":"erst Schritt 1 machen");
+  renderPick();drawWiring();}
+function kindOf(n){const f=files.find(x=>x.name===n);if(!f)return"";return f.size===131072?"Vollimage":(f.size<=126976?"Slot 0":"ungültig");}
+function renderPick(){const box=$("#fwPick"),list=files.filter(f=>!isBackup(f.name)&&f.size>0&&f.size<=131072);
+  box.innerHTML="";if(!list.length){box.innerHTML='<div class="sub">Noch keine Firmware auf dem ESP. Lade unten eine hoch.</div>';return;}
+  list.forEach(f=>{const b=document.createElement("button");b.className="opt"+(W.file===f.name?" on":"");b.type="button";
+    const n=document.createElement("span");n.textContent=short(f.name);const s=document.createElement("small");s.textContent=kb(f.size)+" · "+kindOf(f.name)+(f.name===def?" · Standard":"");
+    b.append(n,s);b.onclick=()=>{W.file=f.name;W.flashed=false;renderWiz();};box.appendChild(b);});}
+function drawWiring(){const rows=[["SWCLK","GPIO "+(cfg.pinClk??18)],["SWDIO","GPIO "+(cfg.pinDio??19)],["nRST/C45","GPIO "+(cfg.pinRst??21)],["GND","GND"]];
+  $("#wires").innerHTML=rows.map((r,i)=>{const y=58+i*22;return`<text x="96" y="${y+4}" class="pl" text-anchor="end">${r[1]}</text><circle cx="104" cy="${y}" r="3.5" class="pd"/>`+
+    `<path d="M108 ${y} C160 ${y} 160 ${y} 212 ${y}" class="wr${r[0]==="GND"?" g":""}"/><circle cx="216" cy="${y}" r="3.5" class="pd"/><text x="224" y="${y+4}" class="pl">${r[0]}</text>`;}).join("");}
+$("#wizGo").addEventListener("click",()=>{if(busy)return;
+  if(W.flashed){W.flashed=false;renderWiz();return;}
+  const st=wizStep();
+  if(st===1)startOp("check","","wiz");
+  else if(st===2)startOp("dump","","wiz");
+  else if(st===4)flashFile(W.file,"wiz");});
+$("#bkSkip").addEventListener("click",()=>{W.skip=true;renderWiz();});
+$("#upBtn2").addEventListener("click",()=>{upTarget="wiz";$("#up").value="";$("#up").click();});
+$("#restore").addEventListener("click",()=>{const f=firstName();if(!f)return;
+  if(!confirm("Erstbackup "+short(f)+" zurückspielen?\n\nVorher wird der jetzige Stand noch einmal gesichert."))return;startOp("flashFull",f,"restore");});
+
+// ── Operations
+function startOp(kind,file,src){if(busy)return;
+  W.pending=src||"";live.textContent="";setRing(0);$("#stage").textContent="Startet …";setBusy(true);
   post("/api/op",{kind,mode,file:file||"",mcuModel:$("#mcuModel").value})
-    .then(j=>{if(!j.ok){setBusy(false);$("#stage").textContent="Bereit";toast(j.why||"abgelehnt","bad");}})
-    .catch(()=>{setBusy(false);toast("Anfrage fehlgeschlagen","bad");});
-}
-function flashFile(path){
-  const f=files.find(x=>x.name===path);if(!f){toast("Datei nicht gefunden","bad");return;}
-  const kind=f.size===131072?"flashFull":"flashSlot0";
-  const what=kind==="flashFull"?"Vollimage":"Slot-0-Image";
-  if(!confirm(short(path)+" ("+what+") auf die VCU schreiben?\n\nVorher wird automatisch ein Backup gezogen und gespeichert."))return;
-  document.querySelector('#nav button[data-tab="t-act"]').click();
-  startOp(kind,path);
-}
+    .then(j=>{if(!j.ok){W.pending="";setBusy(false);$("#stage").textContent="Bereit";toast(j.why||"Abgelehnt","bad");showHint(hintFor(j.why));}})
+    .catch(()=>{W.pending="";setBusy(false);toast("Gerät nicht erreichbar","bad");});}
+function flashFile(path,src){const f=files.find(x=>x.name===path);if(!f){toast("Datei nicht gefunden","bad");return;}
+  const kind=f.size===131072?"flashFull":"flashSlot0",what=kind==="flashFull"?"Vollimage":"Slot-0-Image";
+  if(!confirm(short(path)+" ("+what+") auf die VCU schreiben?\n\nVorher wird automatisch ein Backup gespeichert."))return;
+  if(src!=="wiz"&&src!=="restore")openTab("t-pro");startOp(kind,path,src);}
 document.querySelectorAll("button.act[data-op]").forEach(b=>b.addEventListener("click",()=>{
-  if(b.dataset.op==="compat"&&!confirm("SHU-kompatibel machen? Der Chip wird gelesen, gepatcht und neu geschrieben."))return;
-  startOp(b.dataset.op);}));
+  if(b.dataset.op==="compat"&&!confirm("SHU-kompatibel machen? Der Chip wird gelesen, gepatcht und neu geschrieben."))return;startOp(b.dataset.op);}));
 $("#flashDef").addEventListener("click",()=>{if(def)flashFile(def);});
-$("#flashOther").addEventListener("click",()=>{document.querySelector('#nav button[data-tab="t-files"]').click();toast("Datei wählen und ⚡ tippen");});
+$("#flashOther").addEventListener("click",()=>{openTab("t-files");toast("Datei wählen und ϟ tippen");});
 $("#rescue").addEventListener("click",()=>{
-  const a=prompt("Unlock/Rescue LÖSCHT den kompletten Chip (Mass-Erase). Danach muss ein Vollimage geflasht werden.\n\nZum Bestätigen LÖSCHEN eintippen:");
+  const a=prompt("Unlock/Rescue LÖSCHT den kompletten Chip. Danach muss ein Vollimage geflasht werden.\n\nZum Bestätigen LÖSCHEN eintippen:");
   if(a==="LÖSCHEN")startOp("rescue");else if(a!==null)toast("Abgebrochen","bad");});
 $("#abort").addEventListener("click",()=>fetch("/api/abort",{method:"POST"}));
 
 function onEvent(e){
   if(e.type==="log")addLog(e.text);
-  else if(e.type==="stage"){$("#stage").textContent=e.text;addLog("» "+e.text);if(!busy)setBusy(true);}
+  else if(e.type==="stage"){if(!busy)setBusy(true);$("#stage").textContent=e.text;$("#ringSub").textContent=e.text;addLog("» "+e.text);}
   else if(e.type==="progress"){if(!busy)setBusy(true);const p=e.total?Math.round(e.done*100/e.total):0;setRing(p);
     const n={read:"Lesen",erase:"Löschen",write:"Schreiben",verify:"Prüfen"}[e.phase]||e.phase||"";$("#stage").textContent=n+" · "+p+"%";$("#ringSub").textContent=n;}
-  else if(e.type==="done"){setBusy(false);addLog((e.ok?"✓ ":"✗ ")+e.text);toast(e.text,e.ok?"ok":"bad");
-    $("#stage").textContent=e.ok?"Fertig – geprüft":"Fehler – siehe Log";setResult(e.ok?1:0);refreshStatus();loadFiles();}
-}
+  else if(e.type==="done"){const src=W.pending;W.pending="";
+    if(e.ok){const m=(e.text.match(/\/fw\/\S+\.bin/)||[])[0];W.connected=true;
+      if(/^Backup fertig/.test(e.text))W.backup=m||"";
+      if((src==="wiz"||src==="restore")&&/geflasht/.test(e.text))W.flashed=true;}
+    addLog((e.ok?"✓ ":"✗ ")+e.text);toast(e.text,e.ok?"ok":"bad");
+    $("#stage").textContent=e.ok?"Fertig":"Fehler";showHint(e.ok?"":hintFor(e.text));
+    setBusy(false);setResult(e.ok?1:0);refreshStatus().then(loadFiles);}}
 function connectWS(){const ws=new WebSocket("ws://"+location.host+"/ws");
   ws.onmessage=m=>{try{onEvent(JSON.parse(m.data));}catch(_){}};ws.onclose=()=>setTimeout(connectWS,1500);}
 
-function showDefault(){
-  const d=$("#defName");d.textContent=def?short(def):"Keine Standard-Datei – unter „Dateien“ mit ★ wählen";d.classList.toggle("none",!def);
-  if(!busy)$("#flashDef").disabled=!def;
-}
-function refreshStatus(){
-  fetch("/api/status").then(r=>r.json()).then(j=>{
-    $("#tinfo").textContent=j.target||"kein Ziel";def=j.default||"";showDefault();
+function showDefault(){const d=$("#defName");d.textContent=def?short(def):"Keine – unter „Dateien“ mit ★ wählen";d.classList.toggle("none",!def);
+  if(!busy)$("#flashDef").disabled=!def;}
+function refreshStatus(){return fetch("/api/status").then(r=>r.json()).then(j=>{
+    $("#tinfo").textContent=j.target||"kein Ziel";def=j.default||"";if(j.uid!==undefined)uid=j.uid||"";
     if(j.busy&&!busy)setBusy(true);if(!j.busy&&busy)setBusy(false);
-    setResult(j.lastResult);
-  }).catch(()=>{});
-}
+    setResult(j.lastResult);showDefault();renderWiz();}).catch(()=>{});}
 
-// Files
+// ── Files
+let upTarget="";
 function loadFiles(){
   return fetch("/api/files").then(r=>r.json()).then(j=>{
     files=j.files||[];def=j.default||"";showDefault();
+    if(!W.file&&def&&!isBackup(def))W.file=def;
     const used=j.total-j.free;$("#meter").style.width=(j.total?Math.round(used*100/j.total):0)+"%";
     $("#space").textContent=kb(j.free)+" frei · Platz für ca. "+Math.floor(Math.max(0,j.free-4096)/135168)+" Backups";
     const ul=$("#fileList");ul.innerHTML="";
-    if(!files.length){ul.innerHTML='<li class="sub">Noch keine Dateien. Lade eine Firmware hoch oder zieh ein Backup.</li>';return;}
-    files.slice().sort((a,b)=>(b.name===def)-(a.name===def)||b.name.localeCompare(a.name)).forEach(f=>{
-      const li=document.createElement("li");
-      const kind=f.size===131072?"Vollimage":(f.size<=126976?"Slot 0":"ungültig");
-      const isB=short(f.name).startsWith("backup_");
+    if(!files.length){ul.innerHTML='<li class="sub">Noch keine Dateien. Lade eine Firmware hoch oder zieh ein Backup.</li>';renderWiz();return;}
+    const rank=f=>f.name===def?0:(short(f.name).startsWith("erst")?2:(isBackup(f.name)?3:1));
+    files.slice().sort((a,b)=>rank(a)-rank(b)||b.name.localeCompare(a.name)).forEach(f=>{
+      const li=document.createElement("li"),kind=f.size===131072?"Vollimage":(f.size<=126976?"Slot 0":"ungültig");
       li.innerHTML='<div class="fname"></div><button class="ib star" title="Als Standard">★</button>'+
         '<button class="ib" title="Flashen">ϟ</button><a class="ib" title="Herunterladen">↓</a><button class="ib del" title="Löschen">✕</button>';
       li.classList.toggle("def",f.name===def);
-      li.querySelector(".fname").innerHTML="";const nm=document.createElement("span");nm.textContent=short(f.name);
+      const nm=document.createElement("span");nm.textContent=short(f.name);
       const sm=document.createElement("small");sm.textContent=kb(f.size)+" · "+kind;
-      if(f.name===def){const t=document.createElement("span");t.className="tag";t.textContent="Standard";sm.append(t);}
-      if(isB){const t=document.createElement("span");t.className="tag";t.textContent="Backup";sm.append(t);}
+      const tag=t=>{const x=document.createElement("span");x.className="tag";x.textContent=t;sm.append(x);};
+      if(f.name===def)tag("Standard");if(short(f.name).startsWith("erst"))tag("Erstbackup");else if(isBackup(f.name))tag("Backup");
       li.querySelector(".fname").append(nm,sm);
       const [st,fl,del]=li.querySelectorAll("button");const dl=li.querySelector("a");
       st.classList.toggle("on",f.name===def);
       st.onclick=()=>post("/api/default",{name:f.name===def?"":f.name}).then(r=>{if(!r.ok)toast(r.why||"Fehler","bad");loadFiles();});
       fl.onclick=()=>flashFile(f.name);
       dl.href="/api/file?name="+encodeURIComponent(short(f.name));dl.setAttribute("download",short(f.name));
-      del.onclick=()=>{if(!confirm(short(f.name)+" wirklich löschen?"))return;
-        post("/api/delete",{name:f.name}).then(r=>{if(!r.ok)toast(r.why||"Fehler","bad");loadFiles();});};
-      ul.appendChild(li);
-    });
-  }).catch(()=>{});
-}
-$("#upBtn").addEventListener("click",()=>{$("#up").value="";$("#up").click();});
+      del.onclick=()=>{const erst=short(f.name).startsWith("erst");
+        if(!confirm(short(f.name)+" wirklich löschen?"+(erst?"\n\nACHTUNG: Das ist dein Erstbackup – dein Rückweg zum Original. Vorher aufs Handy speichern!":"")))return;
+        post("/api/delete",{name:f.name}).then(r=>{if(!r.ok)toast(r.why||"Fehler","bad");if(W.file===f.name)W.file="";loadFiles();});};
+      ul.appendChild(li);});
+    renderWiz();
+  }).catch(()=>{});}
+$("#upBtn").addEventListener("click",()=>{upTarget="";$("#up").value="";$("#up").click();});
 $("#up").addEventListener("change",()=>{
   const f=$("#up").files[0];if(!f)return;
-  if(!/^[A-Za-z0-9._-]{1,44}\.bin$/i.test(f.name)){toast("Dateiname ungültig — bitte vorher umbenennen (nur A–Z, 0–9, . _ -)","bad");return;}
-  if(f.size>131072){toast("Datei größer als 128 KB","bad");return;}
-  const fd=new FormData();fd.append("file",f,f.name);
-  const x=new XMLHttpRequest();x.open("POST","/api/files");
+  if(!/^[A-Za-z0-9._-]{1,44}\.bin$/i.test(f.name)){toast("Dateiname ungültig – bitte umbenennen (nur A–Z, 0–9, . _ -)","bad");return;}
+  if(f.size>131072){toast("Datei größer als 128 KB – das ist keine VCU-Firmware","bad");return;}
+  const fd=new FormData();fd.append("file",f,f.name);const x=new XMLHttpRequest();x.open("POST","/api/files");
   $("#upBar").classList.remove("hide");
   x.upload.onprogress=e=>{if(e.lengthComputable)$("#upProg").style.width=Math.round(e.loaded*100/e.total)+"%";};
   x.onload=()=>{$("#upBar").classList.add("hide");let j={};try{j=JSON.parse(x.responseText);}catch(_){}
-    if(j.ok)toast("Hochgeladen: "+short(j.name),"ok");else toast(j.why||"Upload fehlgeschlagen","bad");loadFiles();};
-  x.onerror=()=>{$("#upBar").classList.add("hide");toast("Upload fehlgeschlagen","bad");};
-  x.send(fd);
-});
+    if(j.ok){toast("Hochgeladen: "+short(j.name),"ok");if(upTarget==="wiz"){W.file=j.name;W.flashed=false;}}else toast(j.why||"Upload fehlgeschlagen","bad");
+    upTarget="";loadFiles();};
+  x.onerror=()=>{$("#upBar").classList.add("hide");toast("Upload fehlgeschlagen","bad");};x.send(fd);});
 
-// Log
-function loadLog(){fetch("/api/log.txt").then(r=>r.text()).then(t=>{const l=t.split("\n");const el=$("#logFile");
-  el.textContent=l.slice(-400).join("\n");el.scrollTop=el.scrollHeight;}).catch(()=>{});}
+// ── Log
+function loadLog(){fetch("/api/log.txt").then(r=>r.text()).then(t=>{const el=$("#logFile");el.textContent=t.split("\n").slice(-400).join("\n")||"Leer.";el.scrollTop=el.scrollHeight;}).catch(()=>{});}
 $("#logReload").addEventListener("click",loadLog);
 
-// Settings
+// ── Settings
 $("#wifiSeg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const m=b.dataset.wifi;
   $("#wifiSeg").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
   $("#apBox").classList.toggle("hide",m!=="ap");$("#staBox").classList.toggle("hide",m!=="sta");});
 const NUM=["pinClk","pinDio","pinRst","swdUs","pinBtn","pinRgb"],TXT=["apSsid","apPass","staSsid","staPass","defMode","ledRgb"];
-function loadSettings(){fetch("/api/settings").then(r=>r.json()).then(j=>{
+function loadSettings(){fetch("/api/settings").then(r=>r.json()).then(j=>{cfg=j;
   NUM.forEach(k=>$("#"+k).value=j[k]);TXT.forEach(k=>$("#"+k).value=j[k]||"");if(!j.defMode)$("#defMode").value="normal";
   const m=j.wifi||"ap";$("#wifiSeg").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.wifi===m));
   $("#apBox").classList.toggle("hide",m!=="ap");$("#staBox").classList.toggle("hide",m!=="sta");
   const sel=$("#mcuModel");sel.innerHTML='<option value="">Modell – nur bei MCU-Firmware nötig</option>';
   (j.mcuModels||[]).forEach(mo=>{const o=document.createElement("option");o.value=mo;o.textContent=mo.toUpperCase();sel.appendChild(o);});
-}).catch(()=>{});}
+  drawWiring();}).catch(()=>{});}
 $("#saveCfg").addEventListener("click",()=>{
   const b={wifi:$("#wifiSeg .on").dataset.wifi};NUM.forEach(k=>b[k]=parseInt($("#"+k).value,10));TXT.forEach(k=>b[k]=$("#"+k).value);
   if(!confirm("Einstellungen speichern und neu starten?"))return;
-  post("/api/settings",b).then(j=>{if(j&&j.ok===false)toast(j.why||"Nicht gespeichert","bad");else toast("Gespeichert — startet neu…","ok");}).catch(()=>toast("Gespeichert — startet neu…","ok"));});
+  post("/api/settings",b).then(j=>{if(j&&j.ok===false)toast(j.why||"Nicht gespeichert","bad");else toast("Gespeichert – startet neu …","ok");}).catch(()=>toast("Gespeichert – startet neu …","ok"));});
 
 post("/api/time",{epoch:Math.floor(Date.now()/1000)}).catch(()=>{});
-connectWS();refreshStatus();loadSettings();loadFiles();
+connectWS();loadSettings();refreshStatus().then(loadFiles);drawWiring();
 </script>
+
 </body>
 </html>)HTML";

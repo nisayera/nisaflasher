@@ -40,6 +40,11 @@ int main() {
   assert(uploadNameAllowed("/fw/stock_1.5.2.bin"));
   assert(uploadNameAllowed("/fw/my_backup.bin"));
 
+  // firstBackupName: one protected "first backup" per chip
+  eq(firstBackupName(uid), "/fw/erstbackup_778899aabbcc.bin");
+  assert(!uploadNameAllowed("/fw/erstbackup_778899aabbcc.bin"));
+  assert(!uploadNameAllowed("/fw/ERSTBACKUP_x.bin"));
+
   // classifyPress
   assert(classifyPress(0) == Press::none);
   assert(classifyPress(49) == Press::none);

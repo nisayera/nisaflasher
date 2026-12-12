@@ -37,6 +37,8 @@ class Dev:
                          "pinClk": 18, "pinDio": 19, "pinRst": 21, "swdUs": 0, "pinBtn": 0, "pinRgb": 2,
                          "ledRgb": "mono", "defMode": "normal", "mcuModels": ["g3", "f3", "zt3"]}
         self.ops = []  # history for tests
+        self.uid = ""
+        self.fail_next = ""
 
     def free(self):
         return TOTAL - sum(len(v) for v in self.files.values())
@@ -58,13 +60,20 @@ async def run_op(kind, mode, file):
     try:
         await asyncio.sleep(0.15)
         await D.emit(type="stage", text="Verbinden", phase="Verbinden")
+        if D.fail_next == kind:
+            D.fail_next = ""
+            D.last = 0
+            await D.emit(type="done", ok=False, text="Verbindung fehlgeschlagen: SWD: no ACK")
+            return
         await D.emit(type="log", text="[swd] IDCODE 0x2BA01477 · AT32F415 (128 KB)")
+        D.uid = "778899aabbcc"
         if kind in ("dump", "flashFull", "flashSlot0", "compat"):
             await D.emit(type="stage", text="Backup lesen", phase="Backup lesen")
             for i in range(1, 5):
                 await D.emit(type="progress", phase="read", done=i * 32768, total=FULL)
                 await asyncio.sleep(0.05)
-            name = time.strftime("/fw/backup_%Y%m%d-%H%M%S_778899aabbcc.bin", time.gmtime())
+            first = "/fw/erstbackup_" + D.uid + ".bin"
+            name = first if first not in D.files else time.strftime("/fw/backup_%Y%m%d-%H%M%S_", time.gmtime()) + D.uid + "-" + str(len(D.ops)) + ".bin"
             D.files[name] = b"\x22" * FULL
             D.last_backup = name
             await D.emit(type="log", text="[backup] gespeichert: " + name)
@@ -74,7 +83,7 @@ async def run_op(kind, mode, file):
                 for i in range(1, 5):
                     await D.emit(type="progress", phase=ph, done=i * 32768, total=FULL)
                     await asyncio.sleep(0.04)
-        msg = {"check": "Verbindung OK: AT32F415 (128 KB)", "dump": "Backup fertig: " + D.last_backup,
+        msg = {"check": "Verbunden: AT32F415 (128 KB) · Chip-ID " + D.uid, "dump": "Backup fertig: " + D.last_backup,
                "flashFull": "Vollimage geflasht und geprüft. Backup: " + D.last_backup,
                "flashSlot0": "Slot 0 geflasht und geprüft. Backup: " + D.last_backup,
                "protectionCheck": "NOT read-protected — flash is readable.",
@@ -98,7 +107,7 @@ async def ws_handler(req):
 
 async def status(req):
     return web.json_response({"busy": D.busy, "target": "AT32F415 (128 KB)", "lastResult": D.last,
-                              "lastBackup": D.last_backup, "default": D.default, "free": D.free(),
+                              "lastBackup": D.last_backup, "uid": D.uid, "default": D.default, "free": D.free(),
                               "total": TOTAL, "timeSet": True})
 
 async def files_get(req):
@@ -115,7 +124,7 @@ async def files_post(req):
     path = sanitize(part.filename or "")
     if not path:
         return web.json_response({"ok": False, "why": "Ungültiger Dateiname."}, status=400)
-    if os.path.basename(path).lower().startswith("backup_"):
+    if os.path.basename(path).lower().startswith(("backup_", "erstbackup_")):
         return web.json_response({"ok": False, "why": "Namen mit backup_ sind reserviert."}, status=400)
     if path in D.files:
         return web.json_response({"ok": False, "why": "Datei existiert schon."}, status=400)
@@ -193,6 +202,7 @@ def app():
                   web.post("/api/default", set_default), web.post("/api/op", op),
                   web.get("/api/settings", settings_get), web.post("/api/settings", settings_post),
                   web.post("/api/time", ok), web.post("/api/abort", ok), web.get("/api/log.txt", logtxt),
+                  web.get("/_sim/fail", lambda r: (setattr(D, "fail_next", r.query.get("next", "")), web.json_response({"ok": True}))[1]),
                   web.get("/_sim/state", lambda r: web.json_response({"ops": D.ops, "default": D.default,
                           "files": sorted(D.files), "settings": D.settings}))])
     return a

@@ -24,7 +24,14 @@ enum class LedState { idle, busy, ok, error, armed };
 // 0xRRGGBB. busy blinks at 2 Hz (on 0..249 ms, off 250..499 ms).
 uint32_t ledColor(LedState s, uint32_t nowMs);
 
-// Upload may not create/overwrite backup files ("/fw/backup_*", any case).
+// The first backup ever taken of a chip: "/fw/erstbackup_<uid12>.bin".
+// Written once, never overwritten — the "back to original" restore point.
+String firstBackupName(const uint32_t *uid);
+// uid12 as used in file names (last 12 hex digits of uid[1]uid[2], lowercase).
+String uid12(const uint32_t *uid);
+
+// Upload may not create/overwrite backup files ("/fw/backup_*",
+// "/fw/erstbackup_*", any case).
 // Expects a sanitized path.
 bool uploadNameAllowed(const String &path);
 
