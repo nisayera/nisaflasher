@@ -1,6 +1,7 @@
 #include "panel.h"
 
 static int gBtn = -1, gRgb = -1;
+static bool gIsRgb = true;
 static bool gDown = false;
 static uint32_t gDownAt = 0;
 static Press gPending = Press::none;
@@ -18,11 +19,13 @@ static void writeRgb(uint32_t c) {
 #endif
 }
 
-void panelBegin(int buttonPin, int rgbPin) {
+void panelBegin(int buttonPin, int ledPin, bool ledIsRgb) {
   gBtn = buttonPin;
-  gRgb = rgbPin;
+  gRgb = ledPin;
+  gIsRgb = ledIsRgb;
   if (gBtn >= 0) pinMode(gBtn, INPUT_PULLUP);
-  writeRgb(0x0000FF);
+  if (!gIsRgb && gRgb >= 0) { pinMode(gRgb, OUTPUT); digitalWrite(gRgb, LOW); }
+  else writeRgb(0x0000FF);
 }
 
 void panelTick(bool busy, int lastResult) {
@@ -40,7 +43,8 @@ void panelTick(bool busy, int lastResult) {
   else if (lastResult == 1) s = LedState::ok;
   else if (lastResult == 0) s = LedState::error;
   else s = LedState::idle;
-  writeRgb(ledColor(s, now));
+  if (gIsRgb) writeRgb(ledColor(s, now));
+  else if (gRgb >= 0) digitalWrite(gRgb, monoLed(s, now) ? HIGH : LOW);
 }
 
 Press panelTakePress() {

@@ -59,6 +59,22 @@ int main() {
   assert(ledColor(LedState::busy, 500) == 0xFFB000);
   assert(ledColor(LedState::armed, 0) == 0xFFFFFF);
 
+  // monoLed: single-colour onboard LED patterns
+  assert(monoLed(LedState::idle, 0) == true);      // short blip every 2 s
+  assert(monoLed(LedState::idle, 100) == false);
+  assert(monoLed(LedState::idle, 2000) == true);
+  assert(monoLed(LedState::busy, 0) == true);      // 4 Hz
+  assert(monoLed(LedState::busy, 130) == false);
+  assert(monoLed(LedState::busy, 250) == true);
+  assert(monoLed(LedState::ok, 777) == true);      // steady on
+  assert(monoLed(LedState::armed, 0) == false);    // dark = release now
+  assert(monoLed(LedState::error, 0) == true);     // 3 flashes, then pause
+  assert(monoLed(LedState::error, 150) == false);
+  assert(monoLed(LedState::error, 300) == true);
+  assert(monoLed(LedState::error, 600) == true);
+  assert(monoLed(LedState::error, 1000) == false);
+  assert(monoLed(LedState::error, 1500) == true);
+
   puts("test_logic: all passed");
   return 0;
 }

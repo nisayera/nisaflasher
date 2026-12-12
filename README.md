@@ -21,7 +21,9 @@ Fork von [x3utils-esp32](https://github.com/LukoPuko/x3utils-esp32), das wiederu
 | **Knopf 3 s halten** (LED wird weiß) **und loslassen** | Standard-Datei flashen (vorher automatisch Backup) |
 | **Weboberfläche** | Aktionen · Dateien (hochladen, runterladen, löschen, ★ Standard) · Log · Einstellungen |
 
-**LED:** blau = bereit · gelb blinkend = läuft · grün = letzter Vorgang OK · rot = Fehler · weiß = loslassen startet das Flashen
+**LED (Standard: blaue Board-LED an GPIO 2, einfarbig):** kurzes Aufblitzen alle 2 s = bereit · schnelles Blinken = läuft · dauerhaft an = OK · 3× blinken + Pause = Fehler · aus während du den Knopf hältst = jetzt loslassen startet das Flashen. Die rote LED ist nur die Strom-LED.
+
+**Mit WS2812 (RGB, Einstellungen → LED-Art):** blau = bereit · gelb blinkend = läuft · grün = OK · rot = Fehler · weiß = loslassen startet das Flashen
 
 **Sicherheitsregeln:**
 - Vor **jedem** Schreibvorgang (Flash, Slot 0, SHU-kompatibel) liest das Gerät den Chip vollständig und speichert ihn als `backup_<Datum>-<Zeit>_<Chip-ID>.bin`. Lässt sich das Backup nicht lesen oder nicht speichern (z. B. Speicher voll), wird **nichts** geschrieben.
@@ -48,7 +50,7 @@ Speicher: ca. 2 MB, das reicht für etwa 14 Vollimages bzw. Backups. Die Log-Dat
 | SWDIO | 19 | 5 | 5 |
 | nRST / C45 | 21 | 6 | 6 |
 | Knopf (gegen GND) | 0 (BOOT) | 0 (BOOT) | 9 (BOOT) |
-| RGB-LED (WS2812 DIN) | 25 | 48 (onboard) | 8 (onboard) |
+| Status-LED | 2 (blaue Board-LED) | 48 (WS2812 onboard) | 8 (WS2812 onboard) |
 
 Alle Pins lassen sich unter **Einstellungen → Pins** ändern.
 

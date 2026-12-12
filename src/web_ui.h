@@ -168,7 +168,7 @@ nav button.on{color:var(--acc);font-weight:700}
     <h2>Knopf</h2>
     <label class="lbl">Verbindungsmodus für den Knopf</label>
     <select id="defMode"><option value="normal">Normal</option><option value="reset">Unter Reset (nRST)</option></select>
-    <div class="sub" style="margin-top:6px">Kurz drücken = Backup · 3 s halten (LED weiß) und loslassen = Standard flashen.</div>
+    <div class="sub" style="margin-top:6px">Kurz drücken = Backup · 3 s halten, bis die LED weiß wird (einfarbige LED: aus), dann loslassen = Standard flashen.</div>
   </div>
   <div class="card">
     <h2>Pins</h2>
@@ -178,7 +178,8 @@ nav button.on{color:var(--acc);font-weight:700}
       <div><label class="lbl">nRST / C45 (-1 = keiner)</label><input type="number" id="pinRst"></div>
       <div><label class="lbl">SWD-Halbtakt µs</label><input type="number" id="swdUs" min="0" max="20"></div>
       <div><label class="lbl">Knopf</label><input type="number" id="pinBtn"></div>
-      <div><label class="lbl">RGB-LED (WS2812)</label><input type="number" id="pinRgb"></div>
+      <div><label class="lbl">LED-Pin</label><input type="number" id="pinRgb"></div>
+      <div><label class="lbl">LED-Art</label><select id="ledRgb"><option value="mono">Einfarbig (Board-LED)</option><option value="rgb">RGB (WS2812)</option></select></div>
     </div>
     <div class="sub" style="margin-top:6px">Bei „no ACK“/Parity-Fehlern den SWD-Halbtakt auf 1–3 erhöhen.</div>
   </div>
@@ -316,7 +317,7 @@ $("#logReload").addEventListener("click",loadLog);
 $("#wifiSeg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const m=b.dataset.wifi;
   $("#wifiSeg").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
   $("#apBox").classList.toggle("hide",m!=="ap");$("#staBox").classList.toggle("hide",m!=="sta");});
-const NUM=["pinClk","pinDio","pinRst","swdUs","pinBtn","pinRgb"],TXT=["apSsid","apPass","staSsid","staPass","defMode"];
+const NUM=["pinClk","pinDio","pinRst","swdUs","pinBtn","pinRgb"],TXT=["apSsid","apPass","staSsid","staPass","defMode","ledRgb"];
 function loadSettings(){fetch("/api/settings").then(r=>r.json()).then(j=>{
   NUM.forEach(k=>$("#"+k).value=j[k]);TXT.forEach(k=>$("#"+k).value=j[k]||"");if(!j.defMode)$("#defMode").value="normal";
   const m=j.wifi||"ap";$("#wifiSeg").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.wifi===m));

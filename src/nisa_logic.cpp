@@ -74,3 +74,17 @@ bool uploadNameAllowed(const String &path) {
   if (strncmp(s, "/fw/", 4) == 0) s += 4;
   return strncasecmp(s, "backup_", 7) != 0;
 }
+
+bool monoLed(LedState s, uint32_t nowMs) {
+  switch (s) {
+    case LedState::idle: return (nowMs % 2000) < 100;
+    case LedState::busy: return (nowMs % 250) < 125;
+    case LedState::ok: return true;
+    case LedState::armed: return false;
+    case LedState::error: {
+      uint32_t t = nowMs % 1500;
+      return t < 900 && (t % 300) < 100;
+    }
+  }
+  return false;
+}

@@ -27,3 +27,8 @@ uint32_t ledColor(LedState s, uint32_t nowMs);
 // Upload may not create/overwrite backup files ("/fw/backup_*", any case).
 // Expects a sanitized path.
 bool uploadNameAllowed(const String &path);
+
+// Single-colour LED (e.g. the blue onboard LED on GPIO 2) as blink patterns:
+// idle = 100 ms blip every 2 s · busy = 4 Hz · ok = steady on ·
+// error = 3 flashes then pause (1.5 s cycle) · armed = off (release now).
+bool monoLed(LedState s, uint32_t nowMs);

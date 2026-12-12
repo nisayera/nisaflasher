@@ -23,18 +23,21 @@ static const int PIN_SWDIO_DEFAULT = 5;
 static const int PIN_NRST_DEFAULT = 6;
 static const int PIN_BUTTON_DEFAULT = 9;   // BOOT button
 static const int PIN_RGB_DEFAULT = 8;      // onboard WS2812
+static const bool LED_IS_RGB_DEFAULT = true;
 #elif defined(X3_BOARD_S3)
 static const int PIN_SWCLK_DEFAULT = 4;
 static const int PIN_SWDIO_DEFAULT = 5;
 static const int PIN_NRST_DEFAULT = 6;
 static const int PIN_BUTTON_DEFAULT = 0;   // BOOT button
 static const int PIN_RGB_DEFAULT = 48;     // onboard WS2812
+static const bool LED_IS_RGB_DEFAULT = true;
 #else  // classic ESP32
 static const int PIN_SWCLK_DEFAULT = 18;
 static const int PIN_SWDIO_DEFAULT = 19;
 static const int PIN_NRST_DEFAULT = 21;
 static const int PIN_BUTTON_DEFAULT = 0;   // BOOT button (+ external button to GND)
-static const int PIN_RGB_DEFAULT = 25;     // external WS2812 data in
+static const int PIN_RGB_DEFAULT = 2;      // onboard blue LED (single colour → blink patterns)
+static const bool LED_IS_RGB_DEFAULT = false; // set true + pin for an external WS2812
 #endif
 
 // Half-clock delay for the bit-banged SWD line, in microseconds. 0 lets the

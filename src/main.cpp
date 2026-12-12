@@ -44,6 +44,7 @@ struct Settings {
   int pinClk = PIN_SWCLK_DEFAULT, pinDio = PIN_SWDIO_DEFAULT, pinRst = PIN_NRST_DEFAULT;
   int swdUs = SWD_HALF_CLOCK_US_DEFAULT;
   int pinBtn = PIN_BUTTON_DEFAULT, pinRgb = PIN_RGB_DEFAULT;
+  bool ledRgb = LED_IS_RGB_DEFAULT;
   String defMode = "normal";  // connect mode used by the hardware button
 } cfg;
 
@@ -77,6 +78,7 @@ static void loadSettings() {
   cfg.swdUs = prefs.getInt("swdUs", cfg.swdUs);
   cfg.pinBtn = prefs.getInt("pinBtn", cfg.pinBtn);
   cfg.pinRgb = prefs.getInt("pinRgb", cfg.pinRgb);
+  cfg.ledRgb = prefs.getBool("ledRgb", cfg.ledRgb);
   cfg.defMode = prefs.getString("defMode", cfg.defMode);
   prefs.end();
 }
@@ -94,6 +96,7 @@ static void saveSettings() {
   prefs.putInt("swdUs", cfg.swdUs);
   prefs.putInt("pinBtn", cfg.pinBtn);
   prefs.putInt("pinRgb", cfg.pinRgb);
+  prefs.putBool("ledRgb", cfg.ledRgb);
   prefs.putString("defMode", cfg.defMode);
   prefs.end();
 }
@@ -357,6 +360,7 @@ static void routes() {
     doc["swdUs"] = cfg.swdUs;
     doc["pinBtn"] = cfg.pinBtn;
     doc["pinRgb"] = cfg.pinRgb;
+    doc["ledRgb"] = cfg.ledRgb ? "rgb" : "mono";
     doc["defMode"] = cfg.defMode;
     JsonArray models = doc["mcuModels"].to<JsonArray>();
     for (auto &m : fwident::mcuModels()) models.add(m);
@@ -382,6 +386,7 @@ static void routes() {
     cfg.swdUs = doc["swdUs"] | cfg.swdUs;
     cfg.pinBtn = doc["pinBtn"] | cfg.pinBtn;
     cfg.pinRgb = doc["pinRgb"] | cfg.pinRgb;
+    if (doc["ledRgb"].is<const char *>()) cfg.ledRgb = String((const char *)doc["ledRgb"]) == "rgb";
     cfg.defMode = doc["defMode"] | cfg.defMode;
     saveSettings();
     sendJson(req, "{\"ok\":true}");
@@ -408,7 +413,7 @@ void setup() {
 
   loadSettings();
   if (!storageBegin()) Serial.println("WARNING: LittleFS mount failed — no file storage.");
-  panelBegin(cfg.pinBtn, cfg.pinRgb);
+  panelBegin(cfg.pinBtn, cfg.pinRgb, cfg.ledRgb);
   logLine("[start] nisaflasher gestartet");
 
   if (!ops.begin()) {
