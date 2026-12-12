@@ -11,6 +11,17 @@ static bool gMounted = false;
 bool storageBegin() {
   gMounted = LittleFS.begin(true);  // format if the partition is empty/corrupt
   if (gMounted && !LittleFS.exists("/fw")) LittleFS.mkdir("/fw");
+  // Remove leftovers of interrupted saves/uploads.
+  if (gMounted) {
+    std::vector<String> junk;
+    File dir = LittleFS.open("/fw");
+    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+      String n = String("/fw/") + f.name();
+      if (n.endsWith(".tmp")) junk.push_back(n);
+    }
+    dir.close();
+    for (auto &j : junk) LittleFS.remove(j);
+  }
   return gMounted;
 }
 
@@ -52,8 +63,30 @@ bool saveFile(const String &path, const uint8_t *data, uint32_t len, String &err
   File f = LittleFS.open(tmp, "w");
   if (!f) { err = "Datei konnte nicht angelegt werden"; return false; }
   size_t w = f.write(data, len);
+  f.flush();
   f.close();
   if (w != len) { LittleFS.remove(tmp); err = "Schreiben unvollständig (Speicher voll?)"; return false; }
+  // Read back and compare: a buffered write can report success while the
+  // final flush failed. Only a byte-exact copy counts as saved.
+  File chk = LittleFS.open(tmp, "r");
+  if (!chk || chk.size() != len) {
+    if (chk) chk.close();
+    LittleFS.remove(tmp);
+    err = "Gespeicherte Datei unvollständig (Speicher voll?)";
+    return false;
+  }
+  uint8_t tmpbuf[512];
+  for (uint32_t off = 0; off < len;) {
+    uint32_t n = len - off < sizeof tmpbuf ? len - off : sizeof tmpbuf;
+    if (chk.read(tmpbuf, n) != n || memcmp(tmpbuf, data + off, n) != 0) {
+      chk.close();
+      LittleFS.remove(tmp);
+      err = "Gespeicherte Datei weicht ab — nicht gespeichert";
+      return false;
+    }
+    off += n;
+  }
+  chk.close();
   if (LittleFS.exists(path)) LittleFS.remove(path);
   if (!LittleFS.rename(tmp, path)) { LittleFS.remove(tmp); err = "Umbenennen fehlgeschlagen"; return false; }
   return true;

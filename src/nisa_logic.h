@@ -23,3 +23,7 @@ static const uint32_t LONG_PRESS_MS = 3000;
 enum class LedState { idle, busy, ok, error, armed };
 // 0xRRGGBB. busy blinks at 2 Hz (on 0..249 ms, off 250..499 ms).
 uint32_t ledColor(LedState s, uint32_t nowMs);
+
+// Upload may not create/overwrite backup files ("/fw/backup_*", any case).
+// Expects a sanitized path.
+bool uploadNameAllowed(const String &path);

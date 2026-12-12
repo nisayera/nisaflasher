@@ -44,9 +44,21 @@ struct Settings {
   String defMode = "normal";  // connect mode used by the hardware button
 } cfg;
 
-// Upload bookkeeping (multipart file → LittleFS).
+// Upload bookkeeping (multipart file → LittleFS). Only one upload at a time;
+// per-request result lives in req->_tempObject (freed by the server).
+struct UpState { char path[64]; char err[112]; bool owner; };
+static AsyncWebServerRequest *gUpOwner = nullptr;
 static File gUpFile;
-static String gUpPath, gUpError;
+
+static void upFail(UpState *st, const char *msg) {
+  snprintf(st->err, sizeof st->err, "%s", msg);
+  if (st->owner) {
+    if (gUpFile) gUpFile.close();
+    LittleFS.remove(String(st->path) + ".tmp");
+    gUpOwner = nullptr;
+    st->owner = false;
+  }
+}
 
 // ── Settings persistence ─────────────────────────────────────────────────────
 static void loadSettings() {
@@ -226,40 +238,58 @@ static void routes() {
   // Multipart upload of one .bin, streamed straight into LittleFS.
   server.on("/api/files", HTTP_POST,
             [](AsyncWebServerRequest *req) {
-    if (gUpError.length()) {
-      JsonDocument r; r["ok"] = false; r["why"] = gUpError;
-      String out; serializeJson(r, out); sendJson(req, out, 400); return;
-    }
-    JsonDocument r; r["ok"] = true; r["name"] = gUpPath;
-    String out; serializeJson(r, out); sendJson(req, out);
+    UpState *st = (UpState *)req->_tempObject;
+    JsonDocument r;
+    if (!st) { r["ok"] = false; r["why"] = "Keine Datei empfangen."; }
+    else if (st->err[0]) { r["ok"] = false; r["why"] = st->err; }
+    else { r["ok"] = true; r["name"] = st->path; }
+    String out; serializeJson(r, out);
+    sendJson(req, out, r["ok"] ? 200 : 400);
   },
             [](AsyncWebServerRequest *req, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
     if (index == 0) {
-      gUpError = "";
-      gUpPath = "";
-      if (gUpFile) gUpFile.close();
-      if (ops.busy()) { gUpError = "Gerät beschäftigt — Upload abgelehnt."; return; }
-      if (!sanitizeName(filename, gUpPath)) { gUpError = "Ungültiger Dateiname (nur A–Z, 0–9, . _ -, Endung .bin, max. 48 Zeichen)."; return; }
-      if (req->contentLength() + 4096 > freeBytes()) { gUpError = "Nicht genug Speicher frei."; return; }
-      gUpFile = LittleFS.open(gUpPath + ".tmp", "w");
-      if (!gUpFile) { gUpError = "Datei konnte nicht angelegt werden."; return; }
+      UpState *st = (UpState *)req->_tempObject;
+      if (!st) {
+        st = (UpState *)calloc(1, sizeof(UpState));
+        if (!st) return;
+        req->_tempObject = st;
+      }
+      String path;
+      if (gUpOwner) { upFail(st, "Es läuft bereits ein Upload."); return; }
+      if (ops.busy()) { upFail(st, "Gerät beschäftigt — Upload abgelehnt."); return; }
+      if (!sanitizeName(filename, path)) { upFail(st, "Ungültiger Dateiname (nur A–Z, 0–9, . _ -, Endung .bin, max. 48 Zeichen)."); return; }
+      snprintf(st->path, sizeof st->path, "%s", path.c_str());
+      if (!uploadNameAllowed(path)) { upFail(st, "Namen mit backup_ sind für automatische Backups reserviert."); return; }
+      if (fileExists(path)) { upFail(st, "Datei existiert schon — erst löschen oder anders benennen."); return; }
+      if (req->contentLength() + 4096 > freeBytes()) { upFail(st, "Nicht genug Speicher frei."); return; }
+      LittleFS.remove(path + ".tmp");
+      gUpFile = LittleFS.open(path + ".tmp", "w");
+      if (!gUpFile) { upFail(st, "Datei konnte nicht angelegt werden."); return; }
+      gUpOwner = req;
+      st->owner = true;
+      req->onDisconnect([req]() {
+        if (gUpOwner == req) {
+          if (gUpFile) gUpFile.close();
+          UpState *s2 = (UpState *)req->_tempObject;
+          if (s2) LittleFS.remove(String(s2->path) + ".tmp");
+          gUpOwner = nullptr;
+        }
+      });
     }
-    if (gUpError.length() || !gUpFile) return;
-    if (index + len > BACKUP_LENGTH) {
-      gUpFile.close(); LittleFS.remove(gUpPath + ".tmp");
-      gUpError = "Datei größer als 128 KB.";
-      return;
-    }
-    if (gUpFile.write(data, len) != len) {
-      gUpFile.close(); LittleFS.remove(gUpPath + ".tmp");
-      gUpError = "Schreiben fehlgeschlagen (Speicher voll?).";
-      return;
-    }
+    UpState *st = (UpState *)req->_tempObject;
+    if (!st || !st->owner || gUpOwner != req) return;
+    if (index + len > BACKUP_LENGTH) { upFail(st, "Datei größer als 128 KB."); return; }
+    if (len && gUpFile.write(data, len) != len) { upFail(st, "Schreiben fehlgeschlagen (Speicher voll?)."); return; }
     if (final) {
+      uint32_t total = index + len;
+      gUpFile.flush();
       gUpFile.close();
-      if (LittleFS.exists(gUpPath)) LittleFS.remove(gUpPath);
-      LittleFS.rename(gUpPath + ".tmp", gUpPath);
-      logLine(String("[datei] hochgeladen: ") + gUpPath + " (" + (index + len) + " Bytes)");
+      String tmp = String(st->path) + ".tmp";
+      if (total == 0 || fileSize(tmp) != total) { upFail(st, total ? "Datei unvollständig gespeichert." : "Leere Datei."); return; }
+      if (!LittleFS.rename(tmp, st->path)) { upFail(st, "Umbenennen fehlgeschlagen."); return; }
+      gUpOwner = nullptr;
+      st->owner = false;
+      logLine(String("[datei] hochgeladen: ") + st->path + " (" + total + " Bytes)");
     }
   });
 
@@ -332,6 +362,7 @@ static void routes() {
             nullptr,
             [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
     if (index + len != total) return;  // only act on a complete (single-chunk) body
+    if (ops.busy()) { sendJson(req, "{\"ok\":false,\"why\":\"Gerät beschäftigt — erst nach dem Vorgang speichern.\"}"); return; }
     JsonDocument doc;
     if (deserializeJson(doc, data, len)) { sendJson(req, "{\"ok\":false}"); return; }
     cfg.wifi = doc["wifi"] | cfg.wifi;

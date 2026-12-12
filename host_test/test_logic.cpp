@@ -34,6 +34,12 @@ int main() {
   assert(sanitizeName("stock_1.5.2.bin", out)); eq(out, "/fw/stock_1.5.2.bin");
   assert(sanitizeName("/fw/custom-zt3.BIN", out)); eq(out, "/fw/custom-zt3.BIN");
 
+  // uploadNameAllowed: backups can never be created/overwritten by upload
+  assert(!uploadNameAllowed("/fw/backup_20261212-210512_778899aabbcc.bin"));
+  assert(!uploadNameAllowed("/fw/BACKUP_x.bin"));
+  assert(uploadNameAllowed("/fw/stock_1.5.2.bin"));
+  assert(uploadNameAllowed("/fw/my_backup.bin"));
+
   // classifyPress
   assert(classifyPress(0) == Press::none);
   assert(classifyPress(49) == Press::none);

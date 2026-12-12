@@ -27,6 +27,7 @@ void X3Ops::stage(const String &name) {
   if (_sink) { OpEvent e; e.type = "stage"; e.text = name; e.phase = name; _sink(e); }
 }
 void X3Ops::progress(const String &phase, uint32_t done, uint32_t total) {
+  vTaskDelay(1);  // let the idle task run (single-core C3 task watchdog) + LED blink
   if (_sink) { OpEvent e; e.type = "progress"; e.phase = phase; e.done = done; e.total = total; _sink(e); }
 }
 void X3Ops::finish(bool ok, const String &msg) {
@@ -35,21 +36,27 @@ void X3Ops::finish(bool ok, const String &msg) {
 }
 
 bool X3Ops::request(OpKind kind, OpMode mode, const String &mcuModel, const String &file, String &why) {
-  if (_running || _pending) { why = "Es läuft bereits ein Vorgang."; return false; }
+  if (busy()) { why = "Es läuft bereits ein Vorgang."; return false; }
+  String path;
   if (kind == OpKind::flashFull || kind == OpKind::flashSlot0) {
-    String path;
     if (!sanitizeName(file, path)) { why = "Ungültiger Dateiname."; return false; }
     if (!fileExists(path)) { why = String("Datei nicht gefunden: ") + path; return false; }
     ImageKind ik = classifyImage(fileSize(path));
     if (kind == OpKind::flashFull && ik != ImageKind::full) { why = "Vollimage muss genau 131072 Bytes haben."; return false; }
     if (kind == OpKind::flashSlot0 && ik != ImageKind::slot0) { why = "Datei passt nicht als Slot-0-Image (1–126976 Bytes)."; return false; }
-    _file = path;
   }
+  // Claim the single slot atomically (web task and loop task both call this).
+  portENTER_CRITICAL(&_mux);
+  bool free = !_running && !_pending;
+  if (free) _pending = true;
+  portEXIT_CRITICAL(&_mux);
+  if (!free) { why = "Es läuft bereits ein Vorgang."; return false; }
   _kind = kind;
   _mode = mode;
   _mcuModel = mcuModel;
+  _file = path;
   _abort = false;
-  _pending = true;
+  _ready = true;  // published last: loopTick only starts once all fields are set
   return true;
 }
 
@@ -74,9 +81,12 @@ bool X3Ops::connect(OpMode mode, TargetInfo &t, String &err) {
 }
 
 void X3Ops::loopTick() {
-  if (!_pending) return;
+  if (!_pending || !_ready) return;
+  portENTER_CRITICAL(&_mux);
+  _running = true;   // set before clearing _pending: busy() never drops to false
   _pending = false;
-  _running = true;
+  _ready = false;
+  portEXIT_CRITICAL(&_mux);
   OpKind k = _kind;
   OpMode m = _mode;
   switch (k) {

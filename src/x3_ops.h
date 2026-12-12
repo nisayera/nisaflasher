@@ -50,7 +50,7 @@ class X3Ops {
   int lastResult() const { return _lastResult; }
   void markFailed() { _lastResult = 0; }  // e.g. button pressed with no default file
 
-  bool busy() const { return _running; }
+  bool busy() const { return _running || _pending; }
   void abort() { _abort = true; }
 
   // Called every loop() iteration; executes a queued command.
@@ -81,7 +81,9 @@ class X3Ops {
   String _file;               // image to flash for the queued op
   volatile int _lastResult = -1;
 
+  portMUX_TYPE _mux = portMUX_INITIALIZER_UNLOCKED;  // request() vs loopTick()
   volatile bool _pending = false;
+  volatile bool _ready = false;   // request fields fully written
   volatile bool _running = false;
   volatile bool _abort = false;
   OpKind _kind = OpKind::none;

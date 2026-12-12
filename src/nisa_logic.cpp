@@ -68,3 +68,9 @@ uint32_t ledColor(LedState s, uint32_t nowMs) {
   }
   return 0;
 }
+
+bool uploadNameAllowed(const String &path) {
+  const char *s = path.c_str();
+  if (strncmp(s, "/fw/", 4) == 0) s += 4;
+  return strncasecmp(s, "backup_", 7) != 0;
+}

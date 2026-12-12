@@ -327,7 +327,7 @@ function loadSettings(){fetch("/api/settings").then(r=>r.json()).then(j=>{
 $("#saveCfg").addEventListener("click",()=>{
   const b={wifi:$("#wifiSeg .on").dataset.wifi};NUM.forEach(k=>b[k]=parseInt($("#"+k).value,10));TXT.forEach(k=>b[k]=$("#"+k).value);
   if(!confirm("Einstellungen speichern und neu starten?"))return;
-  post("/api/settings",b).then(()=>toast("Gespeichert — startet neu…","ok")).catch(()=>toast("Gespeichert — startet neu…","ok"));});
+  post("/api/settings",b).then(j=>{if(j&&j.ok===false)toast(j.why||"Nicht gespeichert","bad");else toast("Gespeichert — startet neu…","ok");}).catch(()=>toast("Gespeichert — startet neu…","ok"));});
 
 post("/api/time",{epoch:Math.floor(Date.now()/1000)}).catch(()=>{});
 connectWS();refreshStatus();loadSettings();loadFiles();
