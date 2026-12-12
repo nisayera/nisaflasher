@@ -13,10 +13,12 @@
 
 bool X3Ops::begin() {
   // Prefer PSRAM for the big buffer; fall back to internal heap.
-  _buf = (uint8_t *)ps_malloc(BACKUP_LENGTH);
-  if (!_buf) _buf = (uint8_t *)malloc(BACKUP_LENGTH);
-  if (!_buf) return false;
-  memset(_buf, 0xFF, BACKUP_LENGTH);
+  for (int i = 0; i < 2; i++) {
+    _seg[i] = (uint8_t *)ps_malloc(SEG_LEN);
+    if (!_seg[i]) _seg[i] = (uint8_t *)malloc(SEG_LEN);
+    if (!_seg[i]) return false;
+    memset(_seg[i], 0xFF, SEG_LEN);
+  }
   return true;
 }
 
@@ -125,15 +127,42 @@ bool X3Ops::readChip(String &err) {
   const uint32_t CHUNK = 8192;
   for (uint32_t off = 0; off < BACKUP_LENGTH; off += CHUNK) {
     if (_abort) { err = "Abgebrochen."; return false; }
-    if (!_swd.readBlock(FLASH_BASE + off, _buf + off, CHUNK)) { err = String("Lesefehler: ") + _swd.lastError(); return false; }
+    if (!_swd.readBlock(FLASH_BASE + off, at(off), CHUNK)) { err = String("Lesefehler: ") + _swd.lastError(); return false; }
     progress("read", off + CHUNK, BACKUP_LENGTH);
     delay(0);
   }
-  if (isSingleByte(_buf, BACKUP_LENGTH)) {
+  if (isSingleByte(_seg[0], SEG_LEN) && isSingleByte(_seg[1], SEG_LEN) && _seg[0][0] == _seg[1][0]) {
     err = "Chip liest sich als ein einziges Byte (leseschutz aktiv oder leer?) — kein brauchbares Backup.";
     return false;
   }
-  log(String("[dump] identity: ") + fwident::describe(_buf, BACKUP_LENGTH));
+  log(String("[dump] identity: ") + fwident::describe(_seg[0], SEG_LEN));
+  return true;
+}
+
+bool X3Ops::writeImage(uint32_t base, uint32_t len, String &err) {
+  stage("Löschen");
+  if (!_at32.erase(base, len, [this](uint32_t d, uint32_t tot) { progress("erase", d, tot); })) {
+    err = String("Löschen fehlgeschlagen: ") + _at32.lastError();
+    return false;
+  }
+  log("[flash] erased");
+  stage("Schreiben");
+  for (uint32_t off = 0; off < len; off += SEG_LEN) {
+    uint32_t n = len - off < SEG_LEN ? len - off : SEG_LEN;
+    if (!_at32.program(base + off, at(off), n, [this, off, len](uint32_t d, uint32_t) { progress("write", off + d, len); })) {
+      err = String("Schreiben fehlgeschlagen: ") + _at32.lastError();
+      return false;
+    }
+  }
+  log(String("[flash] wrote ") + len + " bytes");
+  stage("Prüfen");
+  for (uint32_t off = 0; off < len; off += SEG_LEN) {
+    uint32_t n = len - off < SEG_LEN ? len - off : SEG_LEN;
+    if (!_at32.verify(base + off, at(off), n, [this, off, len](uint32_t d, uint32_t) { progress("verify", off + d, len); })) {
+      err = String("Prüfung fehlgeschlagen: ") + _at32.lastError();
+      return false;
+    }
+  }
   return true;
 }
 
@@ -150,7 +179,7 @@ bool X3Ops::saveBackup(String &path, String &err) {
   time_t now = time(nullptr);
   int64_t epoch = now > 1700000000 ? (int64_t)now : 0;
   path = backupFileName(epoch, epoch ? 0 : nextSeq(), haveUid ? uid : nullptr);
-  if (!saveFile(path, _buf, BACKUP_LENGTH, err)) return false;
+  if (!saveSegments(path, _seg, SEG_LEN, 2, BACKUP_LENGTH, err)) return false;
   _lastBackup = path;
   log(String("[backup] gespeichert: ") + path);
   return true;
@@ -187,7 +216,7 @@ void X3Ops::runFlash(OpMode m, bool slot0, const String &file) {
   // 2) Load the image to flash.
   stage("Datei laden");
   uint32_t len = 0;
-  if (!loadFile(file, _buf, BACKUP_LENGTH, len, err)) { finish(false, err + " — nichts geschrieben."); return; }
+  if (!loadSegments(file, _seg, SEG_LEN, 2, len, err)) { finish(false, err + " — nichts geschrieben."); return; }
   ImageKind ik = classifyImage(len);
   if ((slot0 && ik != ImageKind::slot0) || (!slot0 && ik != ImageKind::full)) {
     finish(false, "Dateigröße passt nicht zur Aktion — nichts geschrieben.");
@@ -198,23 +227,7 @@ void X3Ops::runFlash(OpMode m, bool slot0, const String &file) {
   uint32_t base = slot0 ? SLOT0_BASE : FLASH_BASE;
   if (_abort) { finish(false, "Abgebrochen — nichts geschrieben."); return; }
 
-  stage("Löschen");
-  if (!_at32.erase(base, len, [this](uint32_t d, uint32_t tot) { progress("erase", d, tot); })) {
-    finish(false, String("Löschen fehlgeschlagen: ") + _at32.lastError() + " — Backup: " + bpath);
-    return;
-  }
-  log("[flash] erased");
-  stage("Schreiben");
-  if (!_at32.program(base, _buf, len, [this](uint32_t d, uint32_t tot) { progress("write", d, tot); })) {
-    finish(false, String("Schreiben fehlgeschlagen: ") + _at32.lastError() + " — Backup: " + bpath);
-    return;
-  }
-  log(String("[flash] wrote ") + len + " bytes");
-  stage("Prüfen");
-  if (!_at32.verify(base, _buf, len, [this](uint32_t d, uint32_t tot) { progress("verify", d, tot); })) {
-    finish(false, String("Prüfung fehlgeschlagen: ") + _at32.lastError() + " — Backup: " + bpath);
-    return;
-  }
+  if (!writeImage(base, len, err)) { finish(false, err + " — Backup: " + bpath); return; }
   log("[flash] verified");
   _at32.resetRun();
   log("[target] reset, running");
@@ -264,32 +277,18 @@ void X3Ops::runCompat(OpMode m, const String &mcuModel) {
 
   // Step 2 — identity + version gates (same as desktop/web).
   stage("Identifying");
-  fwident::CompatGate gate = fwident::evaluateCompat(_buf, BACKUP_LENGTH, mcuModel);
+  fwident::CompatGate gate = fwident::evaluateCompat(_seg[0], SEG_LEN, mcuModel);
   log(String("[compat] ") + gate.message);
   if (!gate.ok) { finish(false, gate.message + " (Backup gespeichert: " + bpath + ")"); return; }
   log(String("[compat] installed: ") + gate.model + " " + gate.type + " " + gate.version);
 
   // Step 3 — patch in place (saving the original 16 bytes for a clean restore).
   stage("Patching");
-  if (!fwident::applyCompatPatch(_buf, BACKUP_LENGTH)) { finish(false, "Patch failed — chip NOT written."); return; }
+  if (!fwident::applyCompatPatch(_seg[0], SEG_LEN)) { finish(false, "Patch failed — chip NOT written."); return; }
   log("[compat] SHU signature written at 0x1420");
 
   // Step 4 — flash the patched image back.
-  stage("Erasing");
-  if (!_at32.erase(FLASH_BASE, BACKUP_LENGTH, [this](uint32_t d, uint32_t tot) { progress("erase", d, tot); })) {
-    finish(false, String("Erase failed: ") + _at32.lastError());
-    return;
-  }
-  stage("Writing");
-  if (!_at32.program(FLASH_BASE, _buf, BACKUP_LENGTH, [this](uint32_t d, uint32_t tot) { progress("write", d, tot); })) {
-    finish(false, String("Write failed: ") + _at32.lastError() + " — Backup: " + bpath);
-    return;
-  }
-  stage("Verifying");
-  if (!_at32.verify(FLASH_BASE, _buf, BACKUP_LENGTH, [this](uint32_t d, uint32_t tot) { progress("verify", d, tot); })) {
-    finish(false, String("Verify failed: ") + _at32.lastError());
-    return;
-  }
+  if (!writeImage(FLASH_BASE, BACKUP_LENGTH, err)) { finish(false, err + " — Backup: " + bpath); return; }
   _at32.resetRun();
   finish(true, String("SHU-kompatible Firmware geflasht und geprüft. Backup: ") + bpath);
 }

@@ -66,8 +66,11 @@ class X3Ops {
   void runCheck(OpMode);
   void runDump(OpMode);
   void runFlash(OpMode, bool slot0, const String &file);
-  bool readChip(String &err);              // 128 KB into _buf
-  bool saveBackup(String &path, String &err);  // _buf → /fw/backup_….bin
+  bool readChip(String &err);              // 128 KB into _seg
+  bool saveBackup(String &path, String &err);  // _seg → /fw/backup_….bin
+  // erase + program + verify [len] bytes of _seg at [base]; err names the step.
+  bool writeImage(uint32_t base, uint32_t len, String &err);
+  uint8_t *at(uint32_t off) { return _seg[off / SEG_LEN] + (off % SEG_LEN); }
   void runProtection(OpMode);
   void runRescue(OpMode);
   void runCompat(OpMode, const String &mcuModel);
@@ -76,7 +79,10 @@ class X3Ops {
   At32 &_at32;
   OpSink _sink = nullptr;
 
-  uint8_t *_buf = nullptr;    // shared 128 KB working buffer
+  // 128 KB working image as two 64 KB heap blocks: the classic ESP32 has no
+  // contiguous 128 KB block. fw_ident only reads the first 64 KB (< 0x10000).
+  static const uint32_t SEG_LEN = 65536;
+  uint8_t *_seg[2] = {nullptr, nullptr};
   String _lastBackup;
   String _file;               // image to flash for the queued op
   volatile int _lastResult = -1;

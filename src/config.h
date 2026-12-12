@@ -51,7 +51,7 @@ static const uint8_t SWD_HALF_CLOCK_US_DEFAULT = 0;
 // You can instead join an existing WiFi from the Settings panel; the choice is
 // stored in flash and used on the next boot.
 static const char AP_SSID_DEFAULT[] = "nisaflasher";
-static const char AP_PASSWORD_DEFAULT[] = "nisaflasher";  // >= 8 chars, or "" for open
+static const char AP_PASSWORD_DEFAULT[] = "12345678";  // >= 8 chars, or "" for open
 static const char MDNS_HOSTNAME[] = "nisaflasher";           // http://nisaflasher.local/
 
 // ── Target geometry (AT32F415, 128 KB) ───────────────────────────────────────

@@ -397,8 +397,9 @@ void setup() {
   logLine("[start] nisaflasher gestartet");
 
   if (!ops.begin()) {
-    Serial.println("FATAL: could not allocate the 128 KB working buffer.");
+    Serial.println("FATAL: could not allocate the 2x64 KB working buffer.");
   }
+  Serial.printf("Heap frei: %u Bytes, größter Block: %u Bytes\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   swd.configure(cfg.pinClk, cfg.pinDio, cfg.pinRst, (uint8_t)cfg.swdUs);
   at32.setLog([](const String &l) { OpEvent e; e.type = "log"; e.text = l; sinkEvent(e); });
   ops.setSink(sinkEvent);

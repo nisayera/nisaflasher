@@ -54,7 +54,13 @@ uint32_t freeBytes() { return gMounted ? (uint32_t)(LittleFS.totalBytes() - Litt
 uint32_t totalBytes() { return gMounted ? (uint32_t)LittleFS.totalBytes() : 0; }
 
 bool saveFile(const String &path, const uint8_t *data, uint32_t len, String &err) {
+  uint8_t *segs[1] = {(uint8_t *)data};
+  return saveSegments(path, segs, len ? len : 1, 1, len, err);
+}
+
+bool saveSegments(const String &path, uint8_t *const *segs, uint32_t segLen, int nSegs, uint32_t len, String &err) {
   if (!gMounted) { err = "Dateisystem nicht verfügbar"; return false; }
+  if (len > segLen * (uint32_t)nSegs) { err = "intern: Länge > Puffer"; return false; }
   if (freeBytes() < len + 4096) {
     err = String("Speicher voll (frei: ") + (freeBytes() / 1024) + " KB, nötig: " + (len / 1024 + 4) + " KB)";
     return false;
@@ -62,10 +68,16 @@ bool saveFile(const String &path, const uint8_t *data, uint32_t len, String &err
   String tmp = path + ".tmp";
   File f = LittleFS.open(tmp, "w");
   if (!f) { err = "Datei konnte nicht angelegt werden"; return false; }
-  size_t w = f.write(data, len);
+  bool wrote = true;
+  for (uint32_t off = 0; off < len && wrote;) {
+    uint32_t n = segLen - (off % segLen);
+    if (n > len - off) n = len - off;
+    wrote = f.write(segs[off / segLen] + (off % segLen), n) == n;
+    off += n;
+  }
   f.flush();
   f.close();
-  if (w != len) { LittleFS.remove(tmp); err = "Schreiben unvollständig (Speicher voll?)"; return false; }
+  if (!wrote) { LittleFS.remove(tmp); err = "Schreiben unvollständig (Speicher voll?)"; return false; }
   // Read back and compare: a buffered write can report success while the
   // final flush failed. Only a byte-exact copy counts as saved.
   File chk = LittleFS.open(tmp, "r");
@@ -78,7 +90,9 @@ bool saveFile(const String &path, const uint8_t *data, uint32_t len, String &err
   uint8_t tmpbuf[512];
   for (uint32_t off = 0; off < len;) {
     uint32_t n = len - off < sizeof tmpbuf ? len - off : sizeof tmpbuf;
-    if (chk.read(tmpbuf, n) != n || memcmp(tmpbuf, data + off, n) != 0) {
+    uint32_t inSeg = segLen - (off % segLen);
+    if (n > inSeg) n = inSeg;
+    if (chk.read(tmpbuf, n) != n || memcmp(tmpbuf, segs[off / segLen] + (off % segLen), n) != 0) {
       chk.close();
       LittleFS.remove(tmp);
       err = "Gespeicherte Datei weicht ab — nicht gespeichert";
@@ -89,6 +103,24 @@ bool saveFile(const String &path, const uint8_t *data, uint32_t len, String &err
   chk.close();
   if (LittleFS.exists(path)) LittleFS.remove(path);
   if (!LittleFS.rename(tmp, path)) { LittleFS.remove(tmp); err = "Umbenennen fehlgeschlagen"; return false; }
+  return true;
+}
+
+bool loadSegments(const String &path, uint8_t *const *segs, uint32_t segLen, int nSegs, uint32_t &len, String &err) {
+  len = 0;
+  if (!fileExists(path)) { err = String("Datei nicht gefunden: ") + path; return false; }
+  File f = LittleFS.open(path, "r");
+  if (!f) { err = "Datei konnte nicht geöffnet werden"; return false; }
+  uint32_t n = f.size();
+  if (n > segLen * (uint32_t)nSegs) { f.close(); err = "Datei zu groß"; return false; }
+  for (uint32_t off = 0; off < n;) {
+    uint32_t k = segLen - (off % segLen);
+    if (k > n - off) k = n - off;
+    if (f.read(segs[off / segLen] + (off % segLen), k) != k) { f.close(); err = "Lesen unvollständig"; return false; }
+    off += k;
+  }
+  f.close();
+  len = n;
   return true;
 }
 

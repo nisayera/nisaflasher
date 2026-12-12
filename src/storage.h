@@ -16,6 +16,9 @@ uint32_t fileSize(const String &path);    // 0 if missing
 // Atomic save: refuses when free space < len + 4096, writes .tmp then renames.
 bool saveFile(const String &path, const uint8_t *data, uint32_t len, String &err);
 bool loadFile(const String &path, uint8_t *dst, uint32_t cap, uint32_t &len, String &err);
+// Segmented variants (the 128 KB image lives in two 64 KB heap blocks).
+bool saveSegments(const String &path, uint8_t *const *segs, uint32_t segLen, int nSegs, uint32_t len, String &err);
+bool loadSegments(const String &path, uint8_t *const *segs, uint32_t segLen, int nSegs, uint32_t &len, String &err);
 bool removeFile(const String &path);      // clears the default if it pointed here
 String defaultFile();                     // "" when none / file gone
 void setDefaultFile(const String &path);
