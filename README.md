@@ -13,6 +13,24 @@ Fork von [x3utils-esp32](https://github.com/LukoPuko/x3utils-esp32), das wiederu
 
 ---
 
+## So flashst du einen ZT3 (Kurzfassung)
+
+1. **Vorher, mit Internet:** Firmware auf [x3fw.win](https://x3fw.win) bauen (ZT3 Pro → VCU → Einstellungen → „Firmware erstellen“) und die .bin aufs Handy laden. Dateiname nur `A–Z 0–9 . _ -`.
+2. VCU ausbauen, SWCLK, SWDIO, GND und nRST/C45 an den ESP (Skizze im Assistenten). VCU aus **einer** Quelle versorgen.
+3. Handy ins WLAN `nisaflasher` (offen, mobile Daten aus). Die Oberfläche öffnet sich, sonst `http://192.168.4.1`.
+4. **Assistent** folgen – der große Ring ist immer der nächste Schritt:
+   - *Anschließen* → „Verbindung prüfen“ (klappt es nicht: „Unter Reset“)
+   - *Original sichern* → das erste Backup eines Chips wird als `erstbackup_<chip>.bin` aufbewahrt und nie überschrieben; gleich aufs Handy speichern
+   - *Firmware wählen* → hochladen oder aus der Liste
+   - *Flashen* → Sicherheits-Backup, schreiben, Byte für Byte prüfen
+5. Checkliste: VCU einbauen, Roller einschalten, in der App prüfen. Probleme → „Zurück auf Erstbackup“.
+
+Fehlermeldungen kommen mit Klartext-Tipp (z. B. „Keine Antwort vom Chip – GND prüfen, ‚Unter Reset‘ versuchen“). Alle Einzelaktionen, Live-Log und Log-Datei stehen im Tab **Profi**.
+
+> Getunte Firmware nur auf abgesperrtem Privatgelände – im Straßenverkehr erlischt die Betriebserlaubnis.
+
+---
+
 ## Was es kann
 
 | | |

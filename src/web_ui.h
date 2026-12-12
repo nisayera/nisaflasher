@@ -258,7 +258,7 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
     <li id="w3">
       <div class="sh"><i>3</i><div><b>Firmware wählen</b><small id="w3s">Welche Datei soll drauf?</small></div></div>
       <div class="sb">
-        <p>Eigene Firmware baust du auf <a href="https://x3fw.win" target="_blank" rel="noopener">x3fw.win</a> (Roller „ZT3 Pro“, Ziel „VCU“, „Firmware erstellen“) und lädst sie hier hoch. <b>Vollimage</b> = genau 128 KB, ersetzt alles. <b>Slot 0</b> = kleiner, lässt die Geräte-Daten am Anfang unangetastet.</p>
+        <p>Eigene Firmware baust du auf <a href="https://x3fw.win" target="_blank" rel="noopener">x3fw.win</a> (Roller „ZT3 Pro“, Ziel „VCU“, „Firmware erstellen“) und lädst sie hier hoch – <b>vorher</b>, solange das Handy Internet hat, denn im nisaflasher-WLAN gibt es keins. <b>Vollimage</b> = genau 128 KB, ersetzt alles. <b>Slot 0</b> = kleiner, lässt die Geräte-Daten am Anfang unangetastet.</p>
         <div id="fwPick" class="pick"></div>
         <button class="drop" id="upBtn2">Firmware hochladen<small>.bin · nur A–Z, 0–9, . _ -</small></button>
       </div>
