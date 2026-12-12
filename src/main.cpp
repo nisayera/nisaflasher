@@ -9,6 +9,7 @@
 #include <ArduinoJson.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
+#include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <Preferences.h>
@@ -32,6 +33,8 @@ static X3Ops ops(swd, at32);
 static AsyncWebServer server(80);
 static AsyncWebSocket ws("/ws");
 static Preferences prefs;
+static DNSServer dns;          // captive portal: every name → this device
+static bool gApMode = false;
 
 // Live settings (loaded from NVS at boot).
 struct Settings {
@@ -114,6 +117,9 @@ static void startWifi() {
   WiFi.mode(WIFI_AP);
   bool open = cfg.apPass.length() < 8;
   WiFi.softAP(cfg.apSsid.c_str(), open ? nullptr : cfg.apPass.c_str());
+  gApMode = true;
+  dns.setErrorReplyCode(DNSReplyCode::NoError);
+  dns.start(53, "*", WiFi.softAPIP());
   Serial.print("Hotspot \""); Serial.print(cfg.apSsid);
   Serial.print("\" up. Connect, then open http://"); Serial.print(WiFi.softAPIP()); Serial.println("/");
 }
@@ -383,7 +389,16 @@ static void routes() {
     ESP.restart();
   });
 
-  server.onNotFound([](AsyncWebServerRequest *req) { req->send(404, "text/plain", "not found"); });
+  // Captive portal: phones probe these URLs after joining; answering with a
+  // redirect makes them pop up the nisaflasher page on their own.
+  auto toPortal = [](AsyncWebServerRequest *req) { req->redirect("http://192.168.4.1/"); };
+  for (const char *u : {"/generate_204", "/gen_204", "/hotspot-detect.html", "/library/test/success.html",
+                        "/connecttest.txt", "/ncsi.txt", "/redirect", "/canonical.html", "/success.txt"})
+    server.on(u, HTTP_ANY, toPortal);
+  server.onNotFound([](AsyncWebServerRequest *req) {
+    if (gApMode && !req->url().startsWith("/api/")) { req->redirect("http://192.168.4.1/"); return; }
+    req->send(404, "text/plain", "not found");
+  });
 }
 
 void setup() {
@@ -442,6 +457,7 @@ static void handleButton() {
 }
 
 void loop() {
+  if (gApMode) dns.processNextRequest();
   panelTick(ops.busy(), ops.lastResult());
   handleButton();
   ops.loopTick();

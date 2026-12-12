@@ -74,7 +74,7 @@ Beim ersten Start wird der Dateispeicher formatiert (dauert ein paar Sekunden).
 
 ## Verbinden
 
-- WLAN **`nisaflasher`**, Passwort **`12345678`** (unter Einstellungen änderbar)
+- WLAN **`nisaflasher`**, **offen, ohne Passwort** (unter Einstellungen kann eins gesetzt werden). Die Seite öffnet sich nach dem Verbinden von selbst
 - Danach **http://192.168.4.1/** oder **http://nisaflasher.local/** öffnen
 - Optional: Einstellungen → Heim-WLAN. Klappt der Beitritt nicht, startet wieder der eigene Hotspot.
 
