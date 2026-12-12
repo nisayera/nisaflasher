@@ -39,6 +39,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 .brand{font:700 24px/1 var(--round);letter-spacing:-.2px}
 .brand i{font-style:normal;color:var(--lilac)}
 header a{font-size:14px;color:var(--muted);text-decoration:none}
+nav.top{display:flex;gap:18px}
 header a:hover{color:var(--lilac)}
 
 .hero{text-align:center;padding:10px 0 34px}
@@ -78,6 +79,18 @@ code,kbd{background:var(--glass-sunk);border:1px solid var(--hair);border-radius
 .btn:hover{filter:brightness(1.06)}
 .note{margin-top:14px;font-size:14px;color:var(--warn);background:rgba(245,215,155,.06);border:1px solid rgba(245,215,155,.2);border-radius:14px;padding:11px 13px}
 
+.build{margin-top:12px}
+.build h2{margin-top:0}
+.flow{counter-reset:f;list-style:none;padding:0;margin:12px 0 0}
+.flow li{counter-increment:f;position:relative;padding:8px 0 8px 38px;border-top:1px solid var(--hair);color:#d8d2e8;font-size:15px}
+.flow li:first-child{border-top:0}
+.flow li::before{content:counter(f);position:absolute;left:0;top:8px;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font:700 13px var(--round);color:var(--lilac);background:var(--mist);box-shadow:inset 0 0 0 1px var(--mist-line)}
+.flow b{color:var(--fg)}
+.gloss{margin:0;font-size:14.5px}
+.gloss dt{font-weight:600;color:var(--lilac);margin-top:10px}
+.gloss dt:first-child{margin-top:0}
+.gloss dd{margin:2px 0 0;color:#d8d2e8}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
 .card{padding:20px}
 table{width:100%;border-collapse:collapse;font-size:14.5px}
@@ -96,7 +109,7 @@ footer{text-align:center;color:var(--subtle);font-size:13px;margin-top:30px}
 <div class="wrap">
   <header>
     <div class="brand">nisa<i>flasher</i></div>
-    <a href="https://github.com/nisayera/nisaflasher">Quellcode</a>
+    <nav class="top"><a href="#bauen">Firmware bauen</a><a href="https://github.com/nisayera/nisaflasher">Quellcode</a></nav>
   </header>
 
   <section class="hero">
@@ -133,16 +146,28 @@ footer{text-align:center;color:var(--subtle);font-size:13px;margin-top:30px}
     </div>
 
     <div class="glass step"><div class="n">3</div>
-      <h2>Erst lesen, dann schreiben</h2>
-      <ol class="muted">
-        <li>„Verbindung prüfen“ – der AT32F415 muss erkannt werden.</li>
-        <li>„Backup ziehen“ und unter „Dateien“ herunterladen.</li>
-        <li>Mit dem alten ST-Link-Backup vergleichen: <code>cmp a.bin b.bin</code>. Erst wenn beide gleich sind, flashen.</li>
-      </ol>
+      <h2>Dem Assistenten folgen</h2>
+      <p class="muted">Die Oberfläche führt dich in vier Schritten durch: <b>Anschließen</b> (Skizze zeigt jeden Draht) → <b>Original sichern</b> (Erstbackup, gleich aufs Handy speichern) → <b>Firmware wählen</b> → <b>Flashen</b>. Der große Ring ist immer der nächste Schritt. Geht etwas schief, steht darunter, was zu tun ist – und „Zurück auf Erstbackup“ bringt den Chip auf den gesicherten Stand.</p>
     </div>
   </div>
 
-  <div class="duo">
+  <section class="glass card build" id="bauen">
+    <h2>Firmware bauen – mit x3fw.win</h2>
+    <p class="muted">nisaflasher schreibt Firmware, er baut keine. Eigene Firmware für den ZT3 baust du im x3fw-Builder und flashst die Datei dann mit nisaflasher. <b>Mach das, bevor du ins nisaflasher-WLAN gehst</b> – dort hat das Handy kein Internet.</p>
+    <ol class="flow">
+      <li><b>x3fw.win öffnen</b> und den Hinweisen zustimmen.</li>
+      <li><b>01 Roller:</b> „ZT3 Pro“ wählen.</li>
+      <li><b>02 Ziel:</b> „VCU“ – das ist das Steuergerät, an dem nisaflasher hängt.</li>
+      <li><b>03 Einstellungen:</b> Tempo-Profile, Unlock-Code, Tempomat usw. nach Wunsch. Zurück auf Werkszustand: „Stock-Firmware“.</li>
+      <li><b>„Firmware erstellen“</b> und die .bin aufs Handy laden. Nicht „Über Bluetooth flashen“ – das machst du ja per Kabel.</li>
+      <li>Datei umbenennen, falls nötig: nur Buchstaben, Ziffern, <code>.</code> <code>_</code> <code>-</code> (z.&nbsp;B. <code>zt3_tuning_v1.bin</code>).</li>
+      <li>Ins WLAN <code>nisaflasher</code>, im Assistenten bei Schritt 3 hochladen und flashen.</li>
+    </ol>
+    <div class="btns"><a class="btn" href="https://x3fw.win" target="_blank" rel="noopener">x3fw.win öffnen</a></div>
+    <div class="note">Getunte Firmware nur auf abgesperrtem Privatgelände – im Straßenverkehr erlischt die Betriebserlaubnis und damit der Versicherungsschutz.</div>
+  </section>
+
+  <div class="duo" style="margin-top:12px">
     <div class="glass card">
       <h3>Anschluss an die VCU</h3>
       <table>
@@ -164,6 +189,18 @@ footer{text-align:center;color:var(--subtle);font-size:13px;margin-top:30px}
       </table>
       <p class="muted" style="margin-top:10px"><b>BOOT kurz:</b> Backup. <b>3 s halten</b>, bis die LED dauerhaft leuchtet, dann loslassen: Standard-Datei flashen.</p>
     </div>
+  </div>
+
+  <div class="glass card" style="margin-bottom:12px">
+    <h3>Kurz erklärt</h3>
+    <dl class="gloss">
+      <dt>VCU</dt><dd>Das Steuergerät im Roller (Tempo, Modi, Licht). Darauf landet die Firmware.</dd>
+      <dt>SWD</dt><dd>Die Programmier-Schnittstelle des Chips: SWCLK, SWDIO, GND. Dafür brauchte man bisher einen ST-Link.</dd>
+      <dt>nRST / C45</dt><dd>Reset-Leitung. Damit hält der ESP den Chip an, bevor dessen Firmware SWD sperrt („Unter Reset“).</dd>
+      <dt>Vollimage / Slot 0</dt><dd>Vollimage = alle 128 KB. Slot 0 = nur der Programmteil, die Geräte-Daten davor bleiben.</dd>
+      <dt>Erstbackup</dt><dd>Das erste Backup eines Chips. Wird nie überschrieben – dein Weg zurück.</dd>
+      <dt>Rescue</dt><dd>Entfernt einen Leseschutz durch komplettes Löschen. Danach muss ein Vollimage drauf.</dd>
+    </dl>
   </div>
 
   <div class="glass card">
