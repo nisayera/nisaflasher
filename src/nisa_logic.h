@@ -1,0 +1,25 @@
+// nisaflasher — pure logic (no hardware), unit-tested on the host.
+#pragma once
+#include <Arduino.h>
+#include <stdint.h>
+
+enum class ImageKind { full, slot0, invalid };
+// 131072 bytes = full image; 1..126976 = slot-0 image (fits behind 0x1000).
+ImageKind classifyImage(uint32_t size);
+
+// "/fw/backup_YYYYMMDD-HHMMSS_<uid12>.bin" (UTC). epoch <= 0 → "backup_n<seq>_…".
+// uid == nullptr → "uid-unbekannt". uid12 = last 12 hex digits of uid[1]uid[2].
+String backupFileName(int64_t epoch, uint32_t seq, const uint32_t *uid);
+
+// Accepts a bare name or "/fw/<name>"; name: [A-Za-z0-9._-], 5..48 chars,
+// ends in .bin (any case), no "..". out = "/fw/<name>".
+bool sanitizeName(const String &in, String &out);
+
+enum class Press { none, shortPress, longPress };
+// 50..1499 ms = short, >= 3000 ms = long, otherwise none.
+Press classifyPress(uint32_t heldMs);
+static const uint32_t LONG_PRESS_MS = 3000;
+
+enum class LedState { idle, busy, ok, error, armed };
+// 0xRRGGBB. busy blinks at 2 Hz (on 0..249 ms, off 250..499 ms).
+uint32_t ledColor(LedState s, uint32_t nowMs);

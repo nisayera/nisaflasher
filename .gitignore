@@ -4,3 +4,4 @@
 !*/firmware.bin
 build/
 .DS_Store
+.superpowers/

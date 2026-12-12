@@ -21,17 +21,20 @@
 static const int PIN_SWCLK_DEFAULT = 4;
 static const int PIN_SWDIO_DEFAULT = 5;
 static const int PIN_NRST_DEFAULT = 6;
-static const int PIN_LED_DEFAULT = 8;
+static const int PIN_BUTTON_DEFAULT = 9;   // BOOT button
+static const int PIN_RGB_DEFAULT = 8;      // onboard WS2812
 #elif defined(X3_BOARD_S3)
 static const int PIN_SWCLK_DEFAULT = 4;
 static const int PIN_SWDIO_DEFAULT = 5;
 static const int PIN_NRST_DEFAULT = 6;
-static const int PIN_LED_DEFAULT = 48;
+static const int PIN_BUTTON_DEFAULT = 0;   // BOOT button
+static const int PIN_RGB_DEFAULT = 48;     // onboard WS2812
 #else  // classic ESP32
 static const int PIN_SWCLK_DEFAULT = 18;
 static const int PIN_SWDIO_DEFAULT = 19;
 static const int PIN_NRST_DEFAULT = 21;
-static const int PIN_LED_DEFAULT = 2;
+static const int PIN_BUTTON_DEFAULT = 0;   // BOOT button (+ external button to GND)
+static const int PIN_RGB_DEFAULT = 25;     // external WS2812 data in
 #endif
 
 // Half-clock delay for the bit-banged SWD line, in microseconds. 0 lets the
@@ -47,9 +50,9 @@ static const uint8_t SWD_HALF_CLOCK_US_DEFAULT = 0;
 //
 // You can instead join an existing WiFi from the Settings panel; the choice is
 // stored in flash and used on the next boot.
-static const char AP_SSID_DEFAULT[] = "x3utils-esp32";
-static const char AP_PASSWORD_DEFAULT[] = "x3utils123";  // >= 8 chars, or "" for open
-static const char MDNS_HOSTNAME[] = "x3utils";           // http://x3utils.local/
+static const char AP_SSID_DEFAULT[] = "nisaflasher";
+static const char AP_PASSWORD_DEFAULT[] = "nisaflasher";  // >= 8 chars, or "" for open
+static const char MDNS_HOSTNAME[] = "nisaflasher";           // http://nisaflasher.local/
 
 // ── Target geometry (AT32F415, 128 KB) ───────────────────────────────────────
 static const uint32_t FLASH_BASE = 0x08000000UL;
