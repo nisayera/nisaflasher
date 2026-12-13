@@ -1,6 +1,6 @@
 {
   "name": "nisaflasher",
-  "version": "5be75fb",
+  "version": "1.0.0-ccf7e06",
   "new_install_prompt_erase": true,
   "builds": [
     { "chipFamily": "ESP32",    "parts": [{ "path": "firmware/nisaflasher-esp32dev-merged.bin", "offset": 0 }] },

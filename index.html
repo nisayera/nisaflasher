@@ -109,7 +109,7 @@ footer{text-align:center;color:var(--subtle);font-size:13px;margin-top:30px}
 <div class="wrap">
   <header>
     <div class="brand">nisa<i>flasher</i></div>
-    <nav class="top"><a href="#bauen">Firmware bauen</a><a href="https://github.com/nisayera/nisaflasher">Quellcode</a></nav>
+    <nav class="top"><a href="#update">Update</a><a href="#bauen">Firmware bauen</a><a href="https://github.com/nisayera/nisaflasher">Quellcode</a></nav>
   </header>
 
   <section class="hero">
@@ -150,6 +150,17 @@ footer{text-align:center;color:var(--subtle);font-size:13px;margin-top:30px}
       <p class="muted">Die Oberfläche führt dich in vier Schritten durch: <b>Anschließen</b> (Skizze zeigt jeden Draht) → <b>Original sichern</b> (Erstbackup, gleich aufs Handy speichern) → <b>Firmware wählen</b> → <b>Flashen</b>. Der große Ring ist immer der nächste Schritt. Geht etwas schief, steht darunter, was zu tun ist – und „Zurück auf Erstbackup“ bringt den Chip auf den gesicherten Stand.</p>
     </div>
   </div>
+
+  <section class="glass card build" id="update">
+    <h2>Update ohne Kabel</h2>
+    <p class="muted">Ab v1.0 kann sich der ESP selbst aktualisieren: im Gerät unter <b>Einstellungen → ESP-Firmware aktualisieren</b> die Datei für dein Board wählen. Backups und Einstellungen bleiben erhalten.</p>
+    <div class="btns">
+      <a class="btn" href="firmware/nisaflasher-esp32dev-firmware.bin" download>ESP32 (klassisch)</a>
+      <a class="btn" href="firmware/nisaflasher-esp32-s3-firmware.bin" download>ESP32-S3</a>
+      <a class="btn" href="firmware/nisaflasher-esp32-c3-firmware.bin" download>ESP32-C3</a>
+    </div>
+    <p class="muted" style="margin-top:12px">Wichtig: nur diese <code>…-firmware.bin</code> nehmen, nicht die große „Installieren“-Datei. Wer von einer Version vor 1.0 kommt, installiert <b>einmal</b> über den Ring oben mit „Gerät löschen“ – vorher Backups aufs Handy speichern, denn dabei wird der Speicher des ESP geleert.</p>
+  </section>
 
   <section class="glass card build" id="bauen">
     <h2>Firmware bauen – mit x3fw.win</h2>
