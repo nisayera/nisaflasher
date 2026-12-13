@@ -55,6 +55,7 @@ static const uint8_t SWD_HALF_CLOCK_US_DEFAULT = 0;
 // stored in flash and used on the next boot.
 static const char AP_SSID_DEFAULT[] = "nisaflasher";
 static const char AP_PASSWORD_DEFAULT[] = "";  // open hotspot (no password); >= 8 chars = WPA2
+static const char NISA_VERSION[] = "1.0.0";
 static const char MDNS_HOSTNAME[] = "nisaflasher";           // http://nisaflasher.local/
 
 // ── Target geometry (AT32F415, 128 KB) ───────────────────────────────────────

@@ -29,7 +29,7 @@ String backupFileName(int64_t epoch, uint32_t seq, const uint32_t *uid) {
   if (epoch > 0) {
     time_t t = (time_t)epoch;
     struct tm tmv;
-    gmtime_r(&t, &tmv);
+    localtime_r(&t, &tmv);
     snprintf(name, sizeof name, "/fw/backup_%04d%02d%02d-%02d%02d%02d_%s.bin", tmv.tm_year + 1900,
              tmv.tm_mon + 1, tmv.tm_mday, tmv.tm_hour, tmv.tm_min, tmv.tm_sec, id);
   } else {
@@ -93,4 +93,64 @@ bool monoLed(LedState s, uint32_t nowMs) {
     }
   }
   return false;
+}
+
+bool uidFromBackupPath(const String &path, String &uidOut) {
+  const char *s = path.c_str();
+  if (strncmp(s, "/fw/", 4) == 0) s += 4;
+  if (strncasecmp(s, "erstbackup_", 11) != 0 && strncasecmp(s, "backup_", 7) != 0) return false;
+  const char *dot = strrchr(s, '.');
+  if (!dot || dot - s < 13) return false;
+  const char *us = dot - 12;       // uid12 sits right before ".bin"
+  if (us <= s || us[-1] != '_') return false;
+  for (int i = 0; i < 12; i++) {
+    char c = us[i];
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  }
+  char b[13];
+  memcpy(b, us, 12);
+  b[12] = 0;
+  uidOut = String(b);
+  return true;
+}
+
+bool sanitizeScooterName(const String &in, String &out) {
+  String t = in;
+  t.trim();
+  if (t.length() < 1 || t.length() > 32) return false;
+  for (size_t i = 0; i < t.length(); i++)
+    if ((uint8_t)t[i] < 0x20 || t[i] == 0x7f) return false;
+  out = t;
+  return true;
+}
+
+String otaCheckHeader(const uint8_t *h, size_t n, uint16_t chipId) {
+  if (n < 0x24) return "Datei zu klein für ein ESP-Image.";
+  if (h[0] != 0xE9) return "Das ist keine ESP-Firmware (falscher Anfang).";
+  uint32_t magic = h[0x20] | (h[0x21] << 8) | (h[0x22] << 16) | ((uint32_t)h[0x23] << 24);
+  if (magic != 0xABCD5432UL)
+    return "Das ist kein App-Image (vermutlich die komplette …-merged.bin). Nimm die Datei …-firmware.bin.";
+  uint16_t chip = h[12] | (h[13] << 8);
+  if (chip != chipId) return "Die Datei ist für einen anderen ESP-Chip gebaut.";
+  return "";
+}
+
+WireResult wireVerdict(bool normalOk, bool swappedOk, bool resetOk) {
+  if (normalOk) return WireResult::ok;
+  if (swappedOk) return WireResult::swapped;
+  if (resetOk) return WireResult::needsReset;
+  return WireResult::nothing;
+}
+
+String wireText(WireResult r, bool hasNrst) {
+  switch (r) {
+    case WireResult::ok: return "Kabel in Ordnung: Der Chip antwortet.";
+    case WireResult::swapped: return "SWCLK und SWDIO sind vertauscht. Die beiden Kabel am VCU-Stecker tauschen.";
+    case WireResult::needsReset:
+      return "Der Chip antwortet nur unter Reset. Beim Flashen den Modus „Unter Reset“ nehmen.";
+    case WireResult::nothing:
+      return String("Keine Antwort. Prüfe: GND verbunden? VCU hat Strom? SWCLK/SWDIO richtig gesteckt? ") +
+             (hasNrst ? "nRST/C45 angeschlossen? " : "") + "(Das ist nur ein Hinweis, kein sicherer Befund.)";
+  }
+  return "";
 }

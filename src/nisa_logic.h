@@ -39,3 +39,26 @@ bool uploadNameAllowed(const String &path);
 // idle = 100 ms blip every 2 s · busy = 4 Hz · ok = steady on ·
 // error = 3 flashes then pause (1.5 s cycle) · armed = solid on (release now).
 bool monoLed(LedState s, uint32_t nowMs);
+
+// ── v1.0 additions ───────────────────────────────────────────────────────────
+
+// Local time (TZ set to Berlin in setup()) is used for backup names: see backupFileName.
+
+// uid12 inside a backup path ("/fw/erstbackup_<uid>.bin" or
+// "/fw/backup_<date>_<uid>.bin"); false if the name carries none.
+bool uidFromBackupPath(const String &path, String &uidOut);
+
+// Scooter name for the UI only (never part of a file name): trims, 1..32 bytes,
+// no control characters. out = trimmed name.
+bool sanitizeScooterName(const String &in, String &out);
+
+// OTA: checks the first bytes of an uploaded ESP app image. "" = OK, else a
+// German reason. Rejects merged/bootloader images (no app descriptor at 0x20)
+// and images built for another chip (chip id at offset 12: 0 ESP32, 5 C3, 9 S3).
+// Needs n >= 0x24.
+String otaCheckHeader(const uint8_t *h, size_t n, uint16_t chipId);
+
+// Wiring test verdict from the three connect attempts.
+enum class WireResult { ok, swapped, needsReset, nothing };
+WireResult wireVerdict(bool normalOk, bool swappedOk, bool resetOk);
+String wireText(WireResult r, bool hasNrst);

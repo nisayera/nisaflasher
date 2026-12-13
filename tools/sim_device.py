@@ -5,7 +5,7 @@ tested end-to-end without hardware.
 
     python3 tools/sim_device.py [port]      → http://127.0.0.1:<port>/
 """
-import asyncio, json, os, re, sys, time
+import asyncio, hashlib, json, os, re, sys, time
 from aiohttp import web
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +39,10 @@ class Dev:
         self.ops = []  # history for tests
         self.uid = ""
         self.fail_next = ""
+        self.names = {}
+        self.sha = ""
+        self.version = "1.0.0"
+        self.ota = []
 
     def free(self):
         return TOTAL - sum(len(v) for v in self.files.values())
@@ -63,6 +67,9 @@ async def run_op(kind, mode, file):
         if D.fail_next == kind:
             D.fail_next = ""
             D.last = 0
+            if kind == "wire":
+                await D.emit(type="done", ok=False, text="SWCLK und SWDIO sind vertauscht. Die beiden Kabel am VCU-Stecker tauschen.")
+                return
             await D.emit(type="done", ok=False, text="Verbindung fehlgeschlagen: SWD: no ACK")
             return
         await D.emit(type="log", text="[swd] IDCODE 0x2BA01477 · AT32F415 (128 KB)")
@@ -76,6 +83,7 @@ async def run_op(kind, mode, file):
             name = first if first not in D.files else time.strftime("/fw/backup_%Y%m%d-%H%M%S_", time.gmtime()) + D.uid + "-" + str(len(D.ops)) + ".bin"
             D.files[name] = b"\x22" * FULL
             D.last_backup = name
+            D.sha = hashlib.sha256(D.files[name]).hexdigest()
             await D.emit(type="log", text="[backup] gespeichert: " + name)
         if kind in ("flashFull", "flashSlot0"):
             for ph in ("erase", "write", "verify"):
@@ -87,7 +95,7 @@ async def run_op(kind, mode, file):
                "flashFull": "Vollimage geflasht und geprüft. Backup: " + D.last_backup,
                "flashSlot0": "Slot 0 geflasht und geprüft. Backup: " + D.last_backup,
                "protectionCheck": "NOT read-protected — flash is readable.",
-               "rescue": "FAP cleared.", "compat": "SHU-kompatible Firmware geflasht und geprüft."}.get(kind, "ok")
+               "wire": "Kabel in Ordnung: Der Chip antwortet. Chip-ID " + D.uid + ".", "rescue": "FAP cleared.", "compat": "SHU-kompatible Firmware geflasht und geprüft."}.get(kind, "ok")
         D.last = 1
         await D.emit(type="done", ok=True, text=msg)
     finally:
@@ -108,7 +116,8 @@ async def ws_handler(req):
 async def status(req):
     return web.json_response({"busy": D.busy, "target": "AT32F415 (128 KB)", "lastResult": D.last,
                               "lastBackup": D.last_backup, "uid": D.uid, "default": D.default, "free": D.free(),
-                              "total": TOTAL, "timeSet": True})
+                              "total": TOTAL, "timeSet": True, "version": D.version,
+                              "scooterName": D.names.get(D.uid, ""), "sha": D.sha})
 
 async def files_get(req):
     return web.json_response({"files": [{"name": k, "size": len(v)} for k, v in sorted(D.files.items())],
@@ -180,6 +189,62 @@ async def op(req):
     asyncio.get_event_loop().create_task(run_op(kind, mode, file))
     return web.json_response({"ok": True})
 
+async def fileinfo(req):
+    p = sanitize(req.query.get("name", ""))
+    if not p or p not in D.files:
+        return web.Response(status=404, text="nicht gefunden")
+    if D.busy:
+        return web.json_response({"busy": True})
+    d = D.files[p]
+    j = {"size": len(d), "sha": hashlib.sha256(d).hexdigest(), "kind": "full" if len(d) == FULL else "slot0"}
+    if "stock" in p:
+        j["ident"] = "ZT3 VCU 1.5.2 (Original)"
+    m = re.search(r"_([0-9a-f]{12})\.bin$", p)
+    if m:
+        j["uid"] = m.group(1)
+        j["scooter"] = D.names.get(m.group(1), "")
+    return web.json_response(j)
+
+async def scooters(req):
+    uids = []
+    for k in sorted(D.files):
+        m = re.search(r"/(?:erst)?backup_.*?([0-9a-f]{12})\.bin$", k)
+        if m and m.group(1) not in uids:
+            uids.append(m.group(1))
+    if D.uid and D.uid not in uids:
+        uids.append(D.uid)
+    return web.json_response({"scooters": [{"uid": u, "name": D.names.get(u, ""),
+                              "first": "/fw/erstbackup_" + u + ".bin" in D.files, "files": 1} for u in uids]})
+
+async def scooter_set(req):
+    j = await req.json()
+    uid, name = j.get("uid", ""), (j.get("name", "") or "").strip()
+    if not re.fullmatch(r"[0-9a-f]{12}", uid):
+        return web.json_response({"ok": False, "why": "Ungültige Chip-ID"})
+    if not name:
+        D.names.pop(uid, None)
+    elif len(name.encode()) > 32:
+        return web.json_response({"ok": False, "why": "Name: 1–32 Zeichen, keine Steuerzeichen"})
+    else:
+        D.names[uid] = name
+    return web.json_response({"ok": True})
+
+async def ota(req):
+    if D.busy:
+        return web.json_response({"ok": False, "why": "Gerät beschäftigt — Update abgelehnt."}, status=400)
+    reader = await req.multipart()
+    part = await reader.next()
+    if part is None:
+        return web.json_response({"ok": False, "why": "Keine Datei empfangen."}, status=400)
+    data = await part.read()
+    if len(data) < 0x24 or data[0] != 0xE9:
+        return web.json_response({"ok": False, "why": "Das ist keine ESP-Firmware (falscher Anfang)."}, status=400)
+    if data[0x20:0x24] != bytes([0x32, 0x54, 0xCD, 0xAB]):
+        return web.json_response({"ok": False, "why": "Das ist kein App-Image (vermutlich die komplette …-merged.bin). Nimm die Datei …-firmware.bin."}, status=400)
+    D.ota.append(len(data))
+    D.version = "1.0.1"
+    return web.json_response({"ok": True, "version": D.version})
+
 async def settings_get(req):
     return web.json_response(D.settings)
 
@@ -198,13 +263,14 @@ def app():
     a = web.Application(client_max_size=4 * 1024 * 1024)
     a.add_routes([web.get("/", index), web.get("/ws", ws_handler), web.get("/api/status", status),
                   web.get("/api/files", files_get), web.post("/api/files", files_post),
-                  web.get("/api/file", file_get), web.post("/api/delete", delete),
+                  web.get("/api/file", file_get), web.get("/api/fileinfo", fileinfo), web.get("/api/scooters", scooters),
+                  web.post("/api/scooter", scooter_set), web.post("/api/ota", ota), web.post("/api/delete", delete),
                   web.post("/api/default", set_default), web.post("/api/op", op),
                   web.get("/api/settings", settings_get), web.post("/api/settings", settings_post),
                   web.post("/api/time", ok), web.post("/api/abort", ok), web.get("/api/log.txt", logtxt),
                   web.get("/_sim/fail", lambda r: (setattr(D, "fail_next", r.query.get("next", "")), web.json_response({"ok": True}))[1]),
                   web.get("/_sim/state", lambda r: web.json_response({"ops": D.ops, "default": D.default,
-                          "files": sorted(D.files), "settings": D.settings}))])
+                          "files": sorted(D.files), "settings": D.settings, "names": D.names, "ota": D.ota}))])
     return a
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 #include "config.h"
 #include "fw_ident.h"
 #include "nisa_logic.h"
+#include "sha256.h"
 #include "storage.h"
 
 #include <time.h>
@@ -44,6 +45,7 @@ void X3Ops::finish(bool ok, const String &msg) {
 }
 
 bool X3Ops::request(OpKind kind, OpMode mode, const String &mcuModel, const String &file, String &why) {
+  if (_locked) { why = "Das ESP-Update läuft gerade."; return false; }
   if (busy()) { why = "Es läuft bereits ein Vorgang."; return false; }
   String path;
   if (kind == OpKind::flashFull || kind == OpKind::flashSlot0) {
@@ -112,6 +114,7 @@ void X3Ops::loopTick() {
     case OpKind::protectionCheck: runProtection(m); break;
     case OpKind::rescue: runRescue(m); break;
     case OpKind::compat: runCompat(m, _mcuModel); break;
+    case OpKind::wire: runWire(m); break;
     default: break;
   }
   _swd.release();
@@ -206,7 +209,12 @@ bool X3Ops::saveBackup(String &path, String &err) {
   if (first) log("[backup] erstes Backup dieses Chips → wird als Erstbackup aufbewahrt");
   if (!saveSegments(path, _seg, SEG_LEN, 2, BACKUP_LENGTH, err)) return false;
   _lastBackup = path;
+  Sha256 sh;
+  sh.update(_seg[0], SEG_LEN);
+  sh.update(_seg[1], SEG_LEN);
+  _lastSha = sh.finishHex();
   log(String("[backup] gespeichert: ") + path);
+  log(String("[backup] SHA-256: ") + _lastSha);
   return true;
 }
 
@@ -247,7 +255,11 @@ void X3Ops::runFlash(OpMode m, bool slot0, const String &file) {
     finish(false, "Dateigröße passt nicht zur Aktion — nichts geschrieben.");
     return;
   }
-  log(String("[flash] Datei: ") + file + " (" + len + " Bytes)");
+  {
+    Sha256 sh;
+    for (uint32_t off = 0; off < len; off += SEG_LEN) sh.update(at(off), len - off < SEG_LEN ? len - off : SEG_LEN);
+    log(String("[flash] Datei: ") + file + " (" + len + " Bytes) · SHA-256 " + sh.finishHex());
+  }
 
   uint32_t base = slot0 ? SLOT0_BASE : FLASH_BASE;
   if (_abort) { finish(false, "Abgebrochen — nichts geschrieben."); return; }
@@ -316,4 +328,35 @@ void X3Ops::runCompat(OpMode m, const String &mcuModel) {
   if (!writeImage(FLASH_BASE, BACKUP_LENGTH, err)) { finish(false, err + " — Backup: " + bpath); return; }
   _at32.resetRun();
   finish(true, String("SHU-kompatible Firmware geflasht und geprüft. Backup: ") + bpath);
+}
+
+// Wiring test: "does the chip answer?" — normal, then with SWCLK/SWDIO swapped,
+// then under reset. Only a hint (no pin-level measurements: the pull-ups of ESP
+// and chip are too similar to read reliably).
+void X3Ops::runWire(OpMode) {
+  stage("Kabel testen");
+  TargetInfo t;
+  String err;
+  bool normal = _at32.connect(ConnectMode::normal, t, err);
+  log(normal ? String("[kabel] normal: Chip antwortet (") + t.name + ")" : String("[kabel] normal: keine Antwort · ") + err);
+  bool swapped = false, reset = false;
+  if (!normal) {
+    _swd.release();
+    stage("Test: SWCLK/SWDIO vertauscht?");
+    _swd.swapLines();
+    swapped = _at32.connect(ConnectMode::normal, t, err);
+    _swd.release();
+    _swd.swapLines();  // always back to the configured wiring
+    log(swapped ? "[kabel] vertauscht: Chip antwortet" : "[kabel] vertauscht: keine Antwort");
+  }
+  if (!normal && !swapped && _swd.hasNrst()) {
+    stage("Test: unter Reset");
+    reset = _at32.connect(ConnectMode::underReset, t, err);
+    log(reset ? "[kabel] unter Reset: Chip antwortet" : String("[kabel] unter Reset: keine Antwort · ") + err);
+  }
+  if (normal) noteUid();
+  WireResult r = wireVerdict(normal, swapped, reset);
+  String msg = wireText(r, _swd.hasNrst());
+  if (r == WireResult::ok && _lastUid.length()) msg += String(" Chip-ID ") + _lastUid + ".";
+  finish(r == WireResult::ok, msg);
 }

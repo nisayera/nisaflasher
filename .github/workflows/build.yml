@@ -20,7 +20,7 @@ jobs:
         working-directory: host_test
         run: |
           g++ -std=gnu++17 -Wall -I shim -I ../src test_fwident.cpp ../src/fw_ident.cpp -o t_fw && ./t_fw
-          g++ -std=gnu++17 -Wall -I shim -I ../src test_logic.cpp ../src/nisa_logic.cpp -o t_logic && ./t_logic
+          g++ -std=gnu++17 -Wall -I shim -I ../src test_logic.cpp ../src/nisa_logic.cpp ../src/sha256.cpp -o t_logic && ./t_logic
 
   build:
     runs-on: ubuntu-latest
@@ -60,6 +60,7 @@ jobs:
             -o "nisaflasher-${{ matrix.env }}-merged.bin" \
             ${{ matrix.boot }} "$out/bootloader.bin" \
             0x8000 "$out/partitions.bin" \
+            0xe000 "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
             0x10000 "$out/firmware.bin"
           # Also keep the individual parts next to the merged file.
           cp "$out/firmware.bin"   "nisaflasher-${{ matrix.env }}-firmware.bin"

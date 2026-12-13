@@ -49,6 +49,9 @@ class Swd {
   // Auto-incrementing block transfers (word granularity) for fast dump/verify.
   bool readBlock(uint32_t addr, uint8_t *dst, uint32_t byteLen);
 
+  // Swap SWCLK and SWDIO (wiring test: cables crossed?). Call again to swap back.
+  void swapLines() { int t = _pinSwclk; _pinSwclk = _pinSwdio; _pinSwdio = t; _csw = 0xFFFFFFFF; _select = 0xFFFFFFFF; }
+
   const char *lastError() const { return _lastError; }
   uint8_t halfClockUs() const { return _halfClockUs; }
   void setHalfClockUs(uint8_t v) { _halfClockUs = v; }

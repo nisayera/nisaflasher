@@ -13,6 +13,7 @@
 #include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <Preferences.h>
+#include <Update.h>
 #include <sys/time.h>
 #include <esp_system.h>
 #include <WiFi.h>
@@ -22,6 +23,7 @@
 #include "fw_ident.h"
 #include "nisa_logic.h"
 #include "panel.h"
+#include "sha256.h"
 #include "storage.h"
 #include "swd.h"
 #include "web_ui_gz.h"  // generated from web_ui.h at build time
@@ -36,6 +38,25 @@ static AsyncWebSocket ws("/ws");
 static Preferences prefs;
 static DNSServer dns;          // captive portal: every name → this device
 static bool gApMode = false;
+static Preferences namePrefs;  // scooter names: key = uid12 (UI only, never in file names)
+static uint32_t gRestartAt = 0;  // millis() deadline for a planned restart (0 = none)
+
+// Chip id inside an ESP app image header (offset 12): 0 ESP32, 5 C3, 9 S3.
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+static const uint16_t THIS_CHIP_ID = 9;
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+static const uint16_t THIS_CHIP_ID = 5;
+#else
+static const uint16_t THIS_CHIP_ID = 0;
+#endif
+
+static String scooterName(const String &uid) {
+  if (!uid.length()) return "";
+  namePrefs.begin("x3names", true);
+  String n = namePrefs.getString(uid.c_str(), "");
+  namePrefs.end();
+  return n;
+}
 
 // Live settings (loaded from NVS at boot).
 struct Settings {
@@ -53,6 +74,15 @@ struct Settings {
 // per-request result lives in req->_tempObject (freed by the server).
 struct UpState { char path[64]; char err[112]; bool owner; };
 static AsyncWebServerRequest *gUpOwner = nullptr;
+
+// OTA bookkeeping: one update at a time, state per request in req->_tempObject.
+struct OtaState { char err[112]; bool owner; bool started; bool done; uint8_t head[64]; size_t headLen; };
+static AsyncWebServerRequest *gOtaOwner = nullptr;
+static void otaFail(OtaState *st, const char *msg) {
+  snprintf(st->err, sizeof st->err, "%s", msg);
+  if (st->started && !st->done) Update.abort();
+  if (st->owner) { gOtaOwner = nullptr; st->owner = false; ops.setLocked(false); }
+}
 static File gUpFile;
 
 static void upFail(UpState *st, const char *msg) {
@@ -177,6 +207,7 @@ static OpKind parseKind(const String &s) {
   if (s == "protectionCheck") return OpKind::protectionCheck;
   if (s == "rescue") return OpKind::rescue;
   if (s == "compat") return OpKind::compat;
+  if (s == "wire") return OpKind::wire;
   return OpKind::none;
 }
 
@@ -229,6 +260,9 @@ static void routes() {
     doc["lastResult"] = ops.lastResult();
     doc["lastBackup"] = ops.lastBackupFile();
     doc["uid"] = ops.lastUid();
+    doc["scooterName"] = scooterName(ops.lastUid());
+    doc["sha"] = ops.lastSha();
+    doc["version"] = NISA_VERSION;
     doc["default"] = defaultFile();
     doc["free"] = freeBytes();
     doc["total"] = totalBytes();
@@ -249,11 +283,12 @@ static void routes() {
     JsonDocument doc;
     if (deserializeJson(doc, data, len)) { sendJson(req, "{\"ok\":false}"); return; }
     int64_t epoch = doc["epoch"] | (int64_t)0;
-    if (epoch > 1700000000 && time(nullptr) < 1700000000) {
+    // Browser clock wins whenever the ESP clock is unset or off by > 2 s
+    // (hotspot mode has no NTP; the ESP clock also drifts).
+    time_t now = time(nullptr);
+    if (epoch > 1700000000 && (now < 1700000000 || llabs((long long)now - (long long)epoch) > 2)) {
       struct timeval tv = {(time_t)epoch, 0};
       settimeofday(&tv, nullptr);
-      setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
-      tzset();
     }
     sendJson(req, "{\"ok\":true}");
   });
@@ -294,7 +329,7 @@ static void routes() {
         req->_tempObject = st;
       }
       String path;
-      if (gUpOwner) { upFail(st, "Es läuft bereits ein Upload."); return; }
+      if (gUpOwner || gOtaOwner) { upFail(st, "Es läuft bereits ein Upload."); return; }
       if (ops.busy()) { upFail(st, "Gerät beschäftigt — Upload abgelehnt."); return; }
       if (!sanitizeName(filename, path)) { upFail(st, "Ungültiger Dateiname (nur A–Z, 0–9, . _ -, Endung .bin, max. 48 Zeichen)."); return; }
       snprintf(st->path, sizeof st->path, "%s", path.c_str());
@@ -424,6 +459,163 @@ static void routes() {
     ESP.restart();
   });
 
+
+  // ── SHA-256 + firmware identity of one stored file (computed on demand) ──
+  server.on("/api/fileinfo", HTTP_GET, [](AsyncWebServerRequest *req) {
+    String path;
+    if (!req->hasParam("name") || !sanitizeName(req->getParam("name")->value(), path) || !fileExists(path)) {
+      req->send(404, "text/plain", "nicht gefunden");
+      return;
+    }
+    JsonDocument doc;
+    if (ops.busy() || gUpOwner) { doc["busy"] = true; String o; serializeJson(doc, o); sendJson(req, o); return; }
+    File f = LittleFS.open(path, "r");
+    if (!f) { req->send(500, "text/plain", "nicht lesbar"); return; }
+    uint32_t size = f.size();
+    Sha256 sh;
+    uint8_t buf[512];
+    while (true) {
+      int n = f.read(buf, sizeof buf);
+      if (n <= 0) break;
+      sh.update(buf, n);
+    }
+    f.close();
+    doc["size"] = size;
+    doc["sha"] = sh.finishHex();
+    ImageKind ik = classifyImage(size);
+    doc["kind"] = ik == ImageKind::full ? "full" : (ik == ImageKind::slot0 ? "slot0" : "invalid");
+    // Identity: needs a 64 KB scratch block; skipped when memory is tight.
+    if (ik != ImageKind::invalid && ESP.getMaxAllocHeap() > 80000) {
+      uint8_t *img = (uint8_t *)malloc(65536);
+      if (img) {
+        memset(img, 0xFF, 65536);
+        File g = LittleFS.open(path, "r");
+        if (g) {
+          uint32_t at = ik == ImageKind::slot0 ? 0x1000 : 0;       // slot-0 files start at 0x1000 of the chip
+          size_t want = 65536 - at;
+          if (want > size) want = size;
+          g.read(img + at, want);
+          g.close();
+          doc["ident"] = fwident::describe(img, 65536);
+        }
+        free(img);
+      }
+    }
+    String uid;
+    if (uidFromBackupPath(path, uid)) { doc["uid"] = uid; doc["scooter"] = scooterName(uid); }
+    String out; serializeJson(doc, out);
+    sendJson(req, out);
+  });
+
+  // ── Scooter names (stored in NVS, shown in the UI only) ──
+  server.on("/api/scooters", HTTP_GET, [](AsyncWebServerRequest *req) {
+    JsonDocument doc;
+    JsonArray arr = doc["scooters"].to<JsonArray>();
+    std::vector<String> seen;
+    auto add = [&](const String &uid, bool hasFile) {
+      for (auto &u : seen) if (u == uid) return;
+      seen.push_back(uid);
+      JsonObject o = arr.add<JsonObject>();
+      o["uid"] = uid;
+      o["name"] = scooterName(uid);
+      o["first"] = fileExists(String("/fw/erstbackup_") + uid + ".bin");
+      uint32_t n = 0;
+      for (auto &f : listFirmware()) { String u; if (uidFromBackupPath(f.name, u) && u == uid) n++; }
+      o["files"] = n;
+      (void)hasFile;
+    };
+    for (auto &f : listFirmware()) { String u; if (uidFromBackupPath(f.name, u)) add(u, true); }
+    if (ops.lastUid().length()) add(ops.lastUid(), false);
+    String out; serializeJson(doc, out);
+    sendJson(req, out);
+  });
+
+  // Body: {"uid":"…12 hex…","name":"…"}  (empty name removes it)
+  server.on("/api/scooter", HTTP_POST, [](AsyncWebServerRequest *req) {},
+            nullptr,
+            [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+    if (index + len != total) return;
+    JsonDocument doc;
+    if (deserializeJson(doc, data, len)) { sendJson(req, "{\"ok\":false,\"why\":\"bad JSON\"}"); return; }
+    String uid = doc["uid"] | "";
+    String probe = String("/fw/backup_x_") + uid + ".bin";
+    String check;
+    if (uid.length() != 12 || !uidFromBackupPath(probe, check)) { sendJson(req, "{\"ok\":false,\"why\":\"Ungültige Chip-ID\"}"); return; }
+    String raw = doc["name"] | "";
+    raw.trim();
+    namePrefs.begin("x3names", false);
+    if (!raw.length()) {
+      namePrefs.remove(uid.c_str());
+    } else {
+      String nm;
+      if (!sanitizeScooterName(raw, nm)) { namePrefs.end(); sendJson(req, "{\"ok\":false,\"why\":\"Name: 1–32 Zeichen, keine Steuerzeichen\"}"); return; }
+      namePrefs.putString(uid.c_str(), nm);
+    }
+    namePrefs.end();
+    sendJson(req, "{\"ok\":true}");
+  });
+
+  // ── ESP firmware update (OTA). Multipart upload of the app image (…-firmware.bin). ──
+  server.on("/api/ota", HTTP_POST,
+            [](AsyncWebServerRequest *req) {
+    OtaState *st = (OtaState *)req->_tempObject;
+    JsonDocument r;
+    if (!st) { r["ok"] = false; r["why"] = "Keine Datei empfangen."; }
+    else if (st->err[0]) { r["ok"] = false; r["why"] = st->err; }
+    else { r["ok"] = true; r["version"] = NISA_VERSION; }
+    bool ok = r["ok"];
+    String out; serializeJson(r, out);
+    sendJson(req, out, ok ? 200 : 400);
+    if (ok) gRestartAt = millis() + 1500;
+  },
+            [](AsyncWebServerRequest *req, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
+    OtaState *st = (OtaState *)req->_tempObject;
+    if (index == 0) {
+      if (!st) {
+        st = (OtaState *)calloc(1, sizeof(OtaState));
+        if (!st) return;
+        req->_tempObject = st;
+      }
+      if (gOtaOwner || gUpOwner) { otaFail(st, "Es läuft bereits ein Upload."); return; }
+      if (ops.busy()) { otaFail(st, "Gerät beschäftigt — Update abgelehnt."); return; }
+      gOtaOwner = req;
+      st->owner = true;
+      ops.setLocked(true);
+      req->onDisconnect([req]() {
+        if (gOtaOwner == req) {
+          OtaState *s2 = (OtaState *)req->_tempObject;
+          if (s2 && s2->started && !s2->done) Update.abort();
+          gOtaOwner = nullptr;
+          ops.setLocked(false);
+        }
+      });
+    }
+    if (!st || !st->owner || gOtaOwner != req || st->err[0]) return;
+    // Collect the first 64 bytes before starting: header check needs them.
+    size_t used = 0;
+    if (!st->started) {
+      size_t n = sizeof st->head - st->headLen;
+      if (n > len) n = len;
+      memcpy(st->head + st->headLen, data, n);
+      st->headLen += n;
+      used = n;
+      if (st->headLen < sizeof st->head && !final) return;
+      String why = otaCheckHeader(st->head, st->headLen, THIS_CHIP_ID);
+      if (why.length()) { otaFail(st, why.c_str()); return; }
+      if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) { otaFail(st, Update.errorString()); return; }
+      st->started = true;
+      if (Update.write(st->head, st->headLen) != st->headLen) { otaFail(st, Update.errorString()); return; }
+    }
+    if (len > used && Update.write(data + used, len - used) != len - used) { otaFail(st, Update.errorString()); return; }
+    if (final) {
+      if (!Update.end(true)) { otaFail(st, Update.errorString()); return; }
+      st->done = true;
+      gOtaOwner = nullptr;   // success: keep the lock; the device restarts right after the reply
+      st->owner = false;
+      logLine(String("[ota] ESP-Firmware aktualisiert (") + (index + len) + " Bytes) → Neustart");
+    }
+  });
+
   // Captive portal: phones probe these URLs after joining; answering with a
   // redirect makes them pop up the nisaflasher page on their own.
   auto toPortal = [](AsyncWebServerRequest *req) { req->redirect("http://192.168.4.1/"); };
@@ -440,12 +632,14 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("\nnisaflasher starting");
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);  // backup names + log in local time
+  tzset();
 
   loadSettings();
   if (!storageBegin()) Serial.println("WARNING: LittleFS mount failed — no file storage.");
   panelBegin(cfg.pinBtn, cfg.pinRgb, cfg.ledRgb);
   Serial.printf("Neustart-Grund: %s\n", resetReasonText());
-  logLine(String("[start] nisaflasher gestartet · Grund: ") + resetReasonText());
+  logLine(String("[start] nisaflasher " + String(NISA_VERSION) + " gestartet · Grund: ") + resetReasonText());
 
   Serial.printf("Heap frei: %u Bytes, größter Block: %u Bytes\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   swd.configure(cfg.pinClk, cfg.pinDio, cfg.pinRst, (uint8_t)cfg.swdUs);
@@ -496,5 +690,6 @@ void loop() {
   handleButton();
   ops.loopTick();
   ws.cleanupClients();
+  if (gRestartAt && (int32_t)(millis() - gRestartAt) >= 0) ESP.restart();
   delay(1);
 }

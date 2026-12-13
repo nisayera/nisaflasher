@@ -129,6 +129,7 @@ details.card[open]>summary{margin-bottom:12px}
 .files li.def .fname span{color:var(--lilac)}
 .fname{flex:1;min-width:0;font-size:14px;word-break:break-all}
 .fname small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.fmeta{display:block;color:var(--subtle);font-size:11.5px;margin-top:2px;cursor:pointer}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--mist);color:var(--lilac);margin-left:4px;vertical-align:1px}
 .ib{background:rgba(255,255,255,.03);border:1px solid var(--hair);border-radius:11px;width:38px;height:38px;font-size:15px;flex:none;
   text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--fg)}
@@ -243,6 +244,8 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
           <button data-mode="normal" class="on">Normal</button>
           <button data-mode="reset">Unter Reset</button>
         </div>
+        <button class="btn ghost" id="wireBtn" type="button" style="margin-top:10px">Kabel testen</button>
+        <p class="sub" style="margin:6px 0 0">Findet vertauschte Drähte oder fehlenden Reset. Nur ein Hinweis, kein sicherer Befund.</p>
       </div>
     </li>
     <li id="w2">
@@ -277,6 +280,11 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
     </li>
   </ol>
 
+  <div class="glass card" id="scCard">
+    <div class="row between"><h2 style="margin:0">Dieser Roller</h2><span class="sub" id="scSub">erst Schritt 1 machen</span></div>
+    <div class="row" style="margin-top:10px"><input type="text" id="scName" maxlength="32" placeholder="z. B. ZT3 Daniel" disabled><button class="btn" id="scSave" type="button" disabled>Speichern</button></div>
+    <p class="sub" style="margin:8px 0 0">Der Name erscheint bei den Backups dieses Chips unter „Dateien“. Er steht nur hier im Gerät, nicht im Dateinamen.</p>
+  </div>
   <div class="glass card">
     <div class="row between"><h2 style="margin:0">Zurück auf Erstbackup</h2><span class="sub" id="rsSub">kein Chip erkannt</span></div>
     <p class="sub" style="margin:8px 0 12px">Spielt den Stand zurück, den nisaflasher als erstes von genau diesem Chip gesichert hat.</p>
@@ -295,6 +303,7 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
   </div>
   <div class="glass card">
     <h2>Dateien <small>★ = Standard für den Knopf am Gehäuse</small></h2>
+    <p class="sub" style="margin:-4px 0 8px">Die Zahl unter dem Namen ist die Prüfsumme (SHA-256, tippen für die ganze). Gleiche Zahl = gleiche Datei.</p>
     <ul class="files" id="fileList"><li class="sub">Lädt …</li></ul>
   </div>
 </section>
@@ -388,6 +397,13 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
     <div class="sub" style="margin-top:8px">Bei „no ACK“ oder Parity-Fehlern den SWD-Halbtakt auf 1–3 erhöhen.</div>
   </div>
   <div class="glass card">
+    <h2>ESP-Firmware aktualisieren <small id="verNow"></small></h2>
+    <p class="sub">Neue nisaflasher-Version ohne Kabel einspielen. Nimm die Datei <b>nisaflasher-…-firmware.bin</b> von der Projektseite – <b>nicht</b> die …-merged.bin. Backups und Einstellungen bleiben erhalten. Nicht ausstecken, bis das Gerät neu gestartet ist.</p>
+    <input type="file" id="otaFile" accept=".bin" class="hide">
+    <button class="act" id="otaBtn" style="margin-top:10px">Update-Datei wählen<small>…-firmware.bin für dein Board</small></button>
+    <div class="bar hide" id="otaBar"><div id="otaProg"></div></div>
+  </div>
+  <div class="glass card">
     <h2>Kurz erklärt</h2>
     <dl class="gloss">
       <dt>VCU</dt><dd>Das Steuergerät im Roller, das Tempo, Modi und Licht regelt. Darauf läuft die Firmware, die du flashst.</dd>
@@ -395,6 +411,7 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
       <dt>nRST / C45</dt><dd>Reset-Leitung. Damit kann der ESP den Chip anhalten, bevor seine Firmware SWD abschaltet.</dd>
       <dt>Vollimage / Slot 0</dt><dd>Vollimage = die ganzen 128 KB. Slot 0 = nur der Programmteil ab 0x1000, Geräte-Daten davor bleiben.</dd>
       <dt>Erstbackup</dt><dd>Das erste Backup eines Chips. Wird nie überschrieben – dein Rückweg.</dd>
+      <dt>Prüfsumme (SHA-256)</dt><dd>Ein Fingerabdruck der Datei. Sind zwei Zahlen gleich, sind die Dateien Byte für Byte gleich.</dd>
       <dt>Rescue</dt><dd>Entfernt einen Leseschutz durch komplettes Löschen. Danach muss ein Vollimage drauf.</dd>
     </dl>
   </div>
@@ -422,7 +439,7 @@ function addLog(l){if(live.textContent==="Noch nichts passiert.")live.textConten
 function post(url,body){return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(r=>r.json());}
 function setRing(p){ring.style.setProperty("--p",p);$("#pct").textContent=Math.round(p)+"%";$("#prog").style.width=p+"%";}
 function hintFor(t){t=(t||"").toLowerCase();
-  if(/no ack|verbindung fehlgeschlagen|idcode|parity|swd/.test(t))return"Keine Antwort vom Chip. Prüfe GND und die Drähte SWCLK/SWDIO, ob die VCU Strom hat (nur eine Quelle) – und versuch „Unter Reset“ mit angeschlossenem nRST/C45.";
+  if(/no ack|verbindung fehlgeschlagen|idcode|parity|swd/.test(t))return"Keine Antwort vom Chip. Prüfe GND und die Drähte SWCLK/SWDIO, ob die VCU Strom hat (nur eine Quelle) – und versuch „Unter Reset“ mit angeschlossenem nRST/C45. Der Knopf „Kabel testen“ findet vertauschte Drähte.";
   if(/leseschutz aktiv|einziges byte|lesegeschützt|read-protected/.test(t))return"Der Chip ist lesegeschützt. Lesen geht nicht – nur Rescue (Profi → Spezial) hilft, das löscht aber alles. Danach ein Vollimage flashen.";
   if(/speicher voll|nicht genug speicher/.test(t))return"Der Speicher auf dem ESP ist voll. Unter „Dateien“ alte Backups aufs Handy speichern und löschen.";
   if(/prüfung fehlgeschlagen|schreiben fehlgeschlagen|löschen fehlgeschlagen/.test(t))return"Beim Schreiben ging etwas schief. Nicht abstecken! Verbindung prüfen und nochmal flashen – oder „Zurück auf Erstbackup“. Dein Backup ist gespeichert.";
@@ -457,7 +474,7 @@ function renderWiz(){
   W.lastKey=key;
   for(let i=1;i<=4;i++){const li=$("#w"+i);li.classList.toggle("done",i<st||(i===4&&W.flashed));li.classList.toggle("cur",i===st&&!(i===4&&W.flashed));}
   $("#w1s").textContent=W.connected?"Verbunden"+(uid?" · Chip "+uid:""):"ESP mit der VCU verbinden";
-  $("#w2s").textContent=W.backup?"Gesichert: "+short(W.backup):(W.skip?"Übersprungen – Erstbackup vorhanden":"Backup ziehen und aufs Handy speichern");
+  $("#w2s").textContent=W.backup?"Gesichert: "+short(W.backup)+(W.sha?" · SHA "+W.sha.slice(0,8):""):(W.skip?"Übersprungen – Erstbackup vorhanden":"Backup ziehen und aufs Handy speichern");
   $("#w3s").textContent=W.file?short(W.file)+" · "+kindOf(W.file):"Welche Datei soll drauf?";
   $("#w4s").textContent=W.flashed?"Geflasht und geprüft ✓":"Backup, schreiben, prüfen – automatisch";
   const dl=$("#bkDl"),bk=W.backup||(haveFirst?firstName():"");
@@ -492,6 +509,7 @@ $("#wizGo").addEventListener("click",()=>{if(busy)return;
   if(st===1)startOp("check","","wiz");
   else if(st===2)startOp("dump","","wiz");
   else if(st===4)flashFile(W.file,"wiz");});
+$("#wireBtn").addEventListener("click",()=>startOp("wire","","wire"));
 $("#bkSkip").addEventListener("click",()=>{W.skip=true;renderWiz();});
 $("#upBtn2").addEventListener("click",()=>{upTarget="wiz";$("#up").value="";$("#up").click();});
 $("#restore").addEventListener("click",()=>{const f=firstName();if(!f)return;
@@ -526,7 +544,7 @@ function onEvent(e){
       if(/^Backup fertig/.test(e.text))W.backup=m||"";
       if((src==="wiz"||src==="restore")&&/geflasht/.test(e.text))W.flashed=true;}
     addLog((e.ok?"✓ ":"✗ ")+e.text);toast(e.text,e.ok?"ok":"bad");
-    $("#stage").textContent=e.ok?"Fertig":"Fehler";showHint(e.ok?"":hintFor(e.text));
+    $("#stage").textContent=e.ok?"Fertig":"Fehler";showHint(e.ok?"":(src==="wire"?e.text:hintFor(e.text)));
     setBusy(false);setResult(e.ok?1:0);refreshStatus().then(loadFiles);}}
 function connectWS(){const ws=new WebSocket("ws://"+location.host+"/ws");
   ws.onmessage=m=>{try{onEvent(JSON.parse(m.data));}catch(_){}};ws.onclose=()=>setTimeout(connectWS,1500);}
@@ -535,14 +553,45 @@ function showDefault(){const d=$("#defName");d.textContent=def?short(def):"Keine
   if(!busy)$("#flashDef").disabled=!def;}
 function refreshStatus(){return fetch("/api/status").then(r=>r.json()).then(j=>{
     $("#tinfo").textContent=j.target||"kein Ziel";def=j.default||"";if(j.uid!==undefined)uid=j.uid||"";
+    if(j.version)$("#verNow").textContent="läuft: v"+j.version;if(j.sha)W.sha=j.sha;
+    scState(j.scooterName||"");
     if(j.busy&&!busy)setBusy(true);if(!j.busy&&busy)setBusy(false);
     setResult(j.lastResult);showDefault();renderWiz();}).catch(()=>{});}
+
+// ── Rollername
+let scNames={};
+function scState(name){const has=!!uid;$("#scName").disabled=!has;$("#scSave").disabled=!has;
+  $("#scSub").textContent=has?"Chip "+uid:"erst Schritt 1 machen";
+  if(has&&document.activeElement!==$("#scName"))$("#scName").value=name||scNames[uid]||"";}
+$("#scSave").addEventListener("click",()=>{if(!uid)return;
+  post("/api/scooter",{uid,name:$("#scName").value}).then(j=>{if(j.ok){toast($("#scName").value.trim()?"Name gespeichert":"Name entfernt","ok");loadFiles();}else toast(j.why||"Nicht gespeichert","bad");});});
+const uidOf=n=>{const m=/_([0-9a-f]{12})\.bin$/.exec(short(n));return m?m[1]:"";};
+
+// ── Prüfsumme + Firmware-Erkennung je Datei (auf Abruf, nacheinander)
+let INFO={},infoRun=false;
+function infoKey(f){return f.name+"|"+f.size;}
+function decorate(){
+  const by={};files.forEach(f=>{const i=INFO[infoKey(f)];if(i&&i.sha)(by[i.sha]=by[i.sha]||[]).push(short(f.name));});
+  document.querySelectorAll(".fmeta").forEach(el=>{const f=files.find(x=>x.name===el.dataset.n);if(!f)return;
+    const i=INFO[infoKey(f)];if(!i){el.textContent="Prüfsumme …";return;}
+    let t="SHA "+i.sha.slice(0,8);if(i.ident)t+=" · "+i.ident.slice(0,60);
+    const same=(by[i.sha]||[]).filter(n=>n!==short(f.name));if(same.length)t+=" · gleich wie "+same[0]+(same.length>1?" +"+(same.length-1):"");
+    el.textContent=t;el.title=i.sha;el.onclick=()=>toast(i.sha);});}
+function loadInfos(){if(infoRun)return;infoRun=true;
+  const next=()=>{const f=files.find(x=>!INFO[infoKey(x)]);if(!f){infoRun=false;decorate();return;}
+    fetch("/api/fileinfo?name="+encodeURIComponent(short(f.name))).then(r=>r.json()).then(j=>{
+      if(j.busy){infoRun=false;setTimeout(loadInfos,3000);return;}
+      INFO[infoKey(f)]=j;decorate();next();}).catch(()=>{infoRun=false;});};
+  next();}
 
 // ── Files
 let upTarget="";
 function loadFiles(){
   return fetch("/api/files").then(r=>r.json()).then(j=>{
     files=j.files||[];def=j.default||"";showDefault();
+    fetch("/api/scooters").then(r=>r.json()).then(s=>{scNames={};(s.scooters||[]).forEach(x=>{if(x.name)scNames[x.uid]=x.name;});
+      document.querySelectorAll(".fscoot").forEach(el=>{el.textContent=scNames[el.dataset.u]||"";el.style.display=scNames[el.dataset.u]?"":"none";});
+      scState("");}).catch(()=>{});
     if(!W.file&&def&&!isBackup(def))W.file=def;
     const used=j.total-j.free;$("#meter").style.width=(j.total?Math.round(used*100/j.total):0)+"%";
     $("#space").textContent=kb(j.free)+" frei · Platz für ca. "+Math.floor(Math.max(0,j.free-4096)/135168)+" Backups";
@@ -558,7 +607,9 @@ function loadFiles(){
       const sm=document.createElement("small");sm.textContent=kb(f.size)+" · "+kind;
       const tag=t=>{const x=document.createElement("span");x.className="tag";x.textContent=t;sm.append(x);};
       if(f.name===def)tag("Standard");if(short(f.name).startsWith("erst"))tag("Erstbackup");else if(isBackup(f.name))tag("Backup");
-      li.querySelector(".fname").append(nm,sm);
+      const sc=document.createElement("span");sc.className="tag fscoot";sc.dataset.u=uidOf(f.name);sc.style.display="none";sm.append(sc);
+      const fm=document.createElement("small");fm.className="fmeta";fm.dataset.n=f.name;
+      li.querySelector(".fname").append(nm,sm,fm);
       const [st,fl,del]=li.querySelectorAll("button");const dl=li.querySelector("a");
       st.classList.toggle("on",f.name===def);
       st.onclick=()=>post("/api/default",{name:f.name===def?"":f.name}).then(r=>{if(!r.ok)toast(r.why||"Fehler","bad");loadFiles();});
@@ -568,7 +619,7 @@ function loadFiles(){
         if(!confirm(short(f.name)+" wirklich löschen?"+(erst?"\n\nACHTUNG: Das ist dein Erstbackup – dein Rückweg zum Original. Vorher aufs Handy speichern!":"")))return;
         post("/api/delete",{name:f.name}).then(r=>{if(!r.ok)toast(r.why||"Fehler","bad");if(W.file===f.name)W.file="";loadFiles();});};
       ul.appendChild(li);});
-    renderWiz();
+    renderWiz();decorate();loadInfos();
   }).catch(()=>{});}
 $("#upBtn").addEventListener("click",()=>{upTarget="";$("#up").value="";$("#up").click();});
 $("#up").addEventListener("change",()=>{
@@ -603,6 +654,22 @@ $("#saveCfg").addEventListener("click",()=>{
   const b={wifi:$("#wifiSeg .on").dataset.wifi};NUM.forEach(k=>b[k]=parseInt($("#"+k).value,10));TXT.forEach(k=>b[k]=$("#"+k).value);
   if(!confirm("Einstellungen speichern und neu starten?"))return;
   post("/api/settings",b).then(j=>{if(j&&j.ok===false)toast(j.why||"Nicht gespeichert","bad");else toast("Gespeichert – startet neu …","ok");}).catch(()=>toast("Gespeichert – startet neu …","ok"));});
+
+// ── ESP-Firmware (OTA)
+$("#otaBtn").addEventListener("click",()=>{$("#otaFile").value="";$("#otaFile").click();});
+$("#otaFile").addEventListener("change",()=>{
+  const f=$("#otaFile").files[0];if(!f)return;
+  if(/merged/i.test(f.name)){toast("Das ist die komplette Image-Datei. Nimm …-firmware.bin","bad");return;}
+  if(f.size<100000||f.size>1507328){toast("Die Größe passt nicht zu einer nisaflasher-Firmware","bad");return;}
+  if(!confirm("ESP-Firmware mit "+f.name+" aktualisieren?\n\nDas Gerät startet danach neu. Nicht ausstecken, solange der Balken läuft."))return;
+  const fd=new FormData();fd.append("file",f,f.name);const x=new XMLHttpRequest();x.open("POST","/api/ota");
+  $("#otaBar").classList.remove("hide");$("#otaProg").style.width="0";
+  x.upload.onprogress=e=>{if(e.lengthComputable)$("#otaProg").style.width=Math.round(e.loaded*100/e.total)+"%";};
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText);}catch(_){}
+    if(!j.ok){$("#otaBar").classList.add("hide");toast(j.why||"Update fehlgeschlagen","bad");return;}
+    toast("Update eingespielt – startet neu …","ok");
+    let n=0;const t=setInterval(()=>{n++;fetch("/api/status",{cache:"no-store"}).then(r=>r.json()).then(s=>{if(n>3){clearInterval(t);location.reload();}}).catch(()=>{});if(n>40){clearInterval(t);$("#otaBar").classList.add("hide");toast("Nicht erreichbar – WLAN neu verbinden und Seite neu laden","bad");}},1000);};
+  x.onerror=()=>{$("#otaBar").classList.add("hide");toast("Upload abgebrochen – Gerät prüfen, ggf. neu starten","bad");};x.send(fd);});
 
 post("/api/time",{epoch:Math.floor(Date.now()/1000)}).catch(()=>{});
 connectWS();loadSettings();refreshStatus().then(loadFiles);drawWiring();

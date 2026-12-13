@@ -3,7 +3,7 @@
 Eigenständiger **ESP32-Flasher für die AT32F415-VCU** der X3-Roller (ZT3 Pro, Max G3, F3/F3 Pro) – ohne PC, ohne ST-LINK.
 Bedienung per **Knopf** am Gehäuse oder per **WLAN-Weboberfläche** vom Handy.
 
-Fork von [x3utils-esp32](https://github.com/LukoPuko/x3utils-esp32), das wiederum auf [x3utils](https://github.com/ztakis/x3utils) basiert. Den Flash-Ablauf (Löschen, Schreiben, Prüfen, Leseschutz, SHU-Patch inkl. Sicherheitsprüfungen) haben wir **unverändert übernommen**. Neu dazugekommen sind Dateispeicher, Pflicht-Backup, Knopf, RGB-LED, Log-Datei, eine deutsche Oberfläche und ein Gehäuse.
+Fork von [x3utils-esp32](https://github.com/LukoPuko/x3utils-esp32), das wiederum auf [x3utils](https://github.com/ztakis/x3utils) basiert. Den Flash-Ablauf (Löschen, Schreiben, Prüfen, Leseschutz, SHU-Patch inkl. Sicherheitsprüfungen) haben wir **unverändert übernommen**. Neu dazugekommen sind Dateispeicher, Pflicht-Backup, Knopf, LED, Log-Datei, eine deutsche Oberfläche, ein Gehäuse und ab v1.0 Prüfsummen, Rollernamen, Kabeltest und Update ohne Kabel.
 
 > [!WARNING]
 > Das Gerät schreibt direkt in die VCU. Eine falsche Datei, ein Wackelkontakt oder ein Abbruch kann die VCU unbrauchbar machen, bis sie wiederhergestellt ist. Die VCU nur aus **einer** Quelle versorgen und nur **3,3-V-Logik** verwenden.
@@ -31,6 +31,23 @@ Fehlermeldungen kommen mit Klartext-Tipp (z. B. „Keine Antwort vom Chip – GN
 
 ---
 
+## Neu in v1.0
+
+- **Prüfsumme (SHA-256)** bei jedem Backup (Log + Anzeige) und für jede Datei unter „Dateien“. Gleiche Zahl = gleiche Datei; identische Dateien werden markiert.
+- **Firmware-Erkennung:** Zu jeder Datei steht, welche Firmware es ist (Modell, Version), soweit erkennbar.
+- **Rollernamen:** Jedem Chip einen Namen geben („ZT3 Daniel“). Er erscheint bei den Backups, steht aber nie im Dateinamen.
+- **Kabel testen:** Findet vertauschte SWCLK/SWDIO und fehlenden Reset. Nur ein Hinweis, kein sicherer Befund.
+- **ESP-Update ohne Kabel** (Einstellungen → ESP-Firmware aktualisieren) mit der Datei `nisaflasher-<board>-firmware.bin`. Backups und Einstellungen bleiben dabei erhalten.
+- Backup-Namen und Log nutzen dieselbe Zeit (Berlin, Sommer-/Winterzeit).
+
+> [!NOTE]
+> **Einmalig beim Wechsel von einer älteren Version:** v1.0 hat ein neues Speicher-Layout (zwei Firmware-Slots für das Update). Darum **einmal** über die Projektseite neu installieren **mit „Erase“** – dabei gehen vorhandene Backups auf dem ESP verloren (vorher aufs Handy speichern). Ab dann bleiben Backups bei jedem Update erhalten.
+
+> [!NOTE]
+> **Sicherheit des Hotspots:** Der Hotspot ist offen (kein Passwort), und das Update braucht keine Anmeldung. Wer in WLAN-Reichweite ist, könnte also eine Firmware einspielen. Für den privaten Gebrauch ist das gewollt einfach; wer Geräte weitergibt oder verkauft, muss das absichern (Passwort, Anmeldung, Pflichten aus der Funkanlagenrichtlinie).
+
+---
+
 ## Was es kann
 
 | | |
@@ -49,7 +66,7 @@ Fehlermeldungen kommen mit Klartext-Tipp (z. B. „Keine Antwort vom Chip – GN
 - Unlock/Rescue (löscht den ganzen Chip) erst nach Eintippen von `LÖSCHEN`.
 - Vollimage = genau 131072 Bytes. Slot-0-Image = 1–126976 Bytes. Andere Größen werden abgelehnt.
 
-Speicher: ca. 2 MB, das reicht für etwa 14 Vollimages bzw. Backups. Die Log-Datei rotiert bei 64 KB.
+Speicher: ca. 1 MB (Platz für etwa 7 Vollimages bzw. Backups – der Rest des 4-MB-Flashs gehört den zwei Firmware-Slots fürs Update). Alte Backups aufs Handy ziehen und löschen. Die Log-Datei rotiert bei 64 KB.
 
 ---
 
@@ -95,7 +112,7 @@ Beim ersten Start wird der Dateispeicher formatiert (dauert ein paar Sekunden).
 ## Verbinden
 
 - WLAN **`nisaflasher`**, **offen, ohne Passwort** (unter Einstellungen kann eins gesetzt werden). Die Seite öffnet sich nach dem Verbinden von selbst
-- Danach **http://192.168.4.1/** oder **http://nisaflasher.local/** öffnen
+- Danach **http://192.168.4.1/** öffnen
 - Optional: Einstellungen → Heim-WLAN. Klappt der Beitritt nicht, startet wieder der eigene Hotspot.
 
 Beim Öffnen übernimmt das Gerät die Uhrzeit vom Handy, damit Backups ein Datum im Namen tragen. Im Heim-WLAN holt es sie per NTP.
@@ -142,7 +159,7 @@ Fertige STLs für das 38-Pin-DevKit liegen in `case/`. Außenmaß 74 × 41 × 28
 ```bash
 cd host_test
 g++ -std=gnu++17 -I shim -I ../src test_fwident.cpp ../src/fw_ident.cpp -o t && ./t
-g++ -std=gnu++17 -I shim -I ../src test_logic.cpp  ../src/nisa_logic.cpp -o l && ./l
+g++ -std=gnu++17 -I shim -I ../src test_logic.cpp  ../src/nisa_logic.cpp ../src/sha256.cpp -o l && ./l
 ```
 
 ```

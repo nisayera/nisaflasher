@@ -55,6 +55,7 @@ class String {
   }
   int indexOf(char c) const { auto p = _s.find(c); return p == std::string::npos ? -1 : (int)p; }
   int indexOf(char c, int start) const { auto p = _s.find(c, start); return p == std::string::npos ? -1 : (int)p; }
+  void trim() { size_t a=_s.find_first_not_of(" \t\r\n"); if(a==std::string::npos){_s.clear();return;} size_t b=_s.find_last_not_of(" \t\r\n"); _s=_s.substr(a,b-a+1); }
   void toLowerCase() { for (auto &c : _s) c = tolower((unsigned char)c); }
   void toUpperCase() { for (auto &c : _s) c = toupper((unsigned char)c); }
 

@@ -19,7 +19,7 @@
 #include "config.h"  // FLASH_BASE, SLOT0_BASE, BACKUP_LENGTH
 #include "swd.h"
 
-enum class OpKind { none, check, dump, flashFull, flashSlot0, protectionCheck, rescue, compat };
+enum class OpKind { none, check, dump, flashFull, flashSlot0, protectionCheck, rescue, compat, wire };
 enum class OpMode { normal, reset, race };
 
 // Event sink: type is "log" | "progress" | "stage" | "done".
@@ -54,6 +54,11 @@ class X3Ops {
   int lastResult() const { return _lastResult; }
   void markFailed() { _lastResult = 0; }  // e.g. button pressed with no default file
 
+  // ESP firmware update running: no SWD operation may start meanwhile.
+  void setLocked(bool l) { _locked = l; }
+  // SHA-256 (hex) of the 128 KB image saved by the most recent backup ("" none).
+  const String &lastSha() const { return _lastSha; }
+
   bool busy() const { return _running || _pending; }
   void abort() { _abort = true; }
 
@@ -78,6 +83,7 @@ class X3Ops {
   void runProtection(OpMode);
   void runRescue(OpMode);
   void runCompat(OpMode, const String &mcuModel);
+  void runWire(OpMode);
 
   Swd &_swd;
   At32 &_at32;
@@ -89,6 +95,8 @@ class X3Ops {
   uint8_t *_seg[2] = {nullptr, nullptr};
   String _lastBackup;
   String _lastUid;
+  String _lastSha;
+  volatile bool _locked = false;
   void noteUid();  // read UID from the connected chip into _lastUid
   String _file;               // image to flash for the queued op
   volatile int _lastResult = -1;
