@@ -261,9 +261,9 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
     <li id="w3">
       <div class="sh"><i>3</i><div><b>Firmware wählen</b><small id="w3s">Welche Datei soll drauf?</small></div></div>
       <div class="sb">
-        <p>Eigene Firmware baust du auf <a href="https://x3fw.win" target="_blank" rel="noopener">x3fw.win</a> (Roller „ZT3 Pro“, Ziel „VCU“, „Firmware erstellen“) und lädst sie hier hoch – <b>vorher</b>, solange das Handy Internet hat, denn im nisaflasher-WLAN gibt es keins. <b>Vollimage</b> = genau 128 KB, ersetzt alles. <b>Slot 0</b> = kleiner, lässt die Geräte-Daten am Anfang unangetastet.</p>
+        <p>Eigene Firmware baust du auf <a href="https://x3fw.win" target="_blank" rel="noopener">x3fw.win</a> (Roller „ZT3 Pro“, Ziel „VCU“, „Firmware erstellen“) und lädst die Zip direkt hier hoch (der nisaflasher entpackt und prüft sie selbst) – <b>vorher</b>, solange das Handy Internet hat, denn im nisaflasher-WLAN gibt es keins. <b>Vollimage</b> = genau 128 KB, ersetzt alles. <b>Slot 0</b> = kleiner, lässt die Geräte-Daten am Anfang unangetastet.</p>
         <div id="fwPick" class="pick"></div>
-        <button class="drop" id="upBtn2">Firmware hochladen<small>.bin · nur A–Z, 0–9, . _ -</small></button>
+        <button class="drop" id="upBtn2">Firmware hochladen<small>.zip von x3fw.win oder .bin</small></button>
       </div>
     </li>
     <li id="w4">
@@ -297,8 +297,8 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
   <div class="glass card">
     <div class="row between"><h2 style="margin:0">Speicher</h2><span class="sub" id="space">–</span></div>
     <div class="meter" style="margin-top:10px"><div id="meter" style="width:0"></div></div>
-    <input type="file" id="up" accept=".bin" class="hide">
-    <button class="drop" id="upBtn">Datei hochladen<small>.bin · nur A–Z, 0–9, . _ - · max. 128 KB</small></button>
+    <input type="file" id="up" accept=".bin,.zip" class="hide">
+    <button class="drop" id="upBtn">Datei hochladen<small>.zip (x3fw.win) oder .bin · max. 128 KB</small></button>
     <div class="bar hide" id="upBar"><div id="upProg"></div></div>
   </div>
   <div class="glass card">
@@ -584,6 +584,114 @@ function loadInfos(){if(infoRun)return;infoRun=true;
       INFO[infoKey(f)]=j;decorate();next();}).catch(()=>{infoRun=false;});};
   next();}
 
+// ZIP3-BEGIN — x3fw/kasai zip import: unzip, MD5, NinebotTEA decrypt, sanity checks (port of x3utils unpackV3)
+const Z3={
+  key:[0xFE,0x80,0x1C,0xB2,0xD1,0xEF,0x41,0xA6,0xA4,0x17,0x31,0xF5,0xA0,0x68,0x24,0xF0],
+  models:{xxU2:"zt3",xxG3:"g3",xGT3:"gt3",xxF3:"f3"},
+  md5(d){
+    const n=d.length,pl=((n+8)>>6)+1,w=new Uint32Array(pl*16);
+    for(let i=0;i<n;i++)w[i>>2]|=d[i]<<((i&3)*8);
+    w[n>>2]|=0x80<<((n&3)*8);w[pl*16-2]=(n*8)>>>0;w[pl*16-1]=Math.floor(n/536870912)>>>0;
+    let a0=0x67452301|0,b0=0xefcdab89|0,c0=0x98badcfe|0,d0=0x10325476|0;
+    const S=[7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21],K=[];
+    for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296)|0;
+    for(let o=0;o<pl*16;o+=16){
+      let A=a0,B=b0,C=c0,D=d0;
+      for(let i=0;i<64;i++){
+        let F,g;
+        if(i<16){F=(B&C)|(~B&D);g=i;}else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)%16;}
+        else if(i<48){F=B^C^D;g=(3*i+5)%16;}else{F=C^(B|~D);g=(7*i)%16;}
+        F=(F+A+K[i]+w[o+g])|0;A=D;D=C;C=B;
+        const s=S[(i>>4)*4+(i&3)];B=(B+((F<<s)|(F>>>(32-s))))|0;
+      }
+      a0=(a0+A)|0;b0=(b0+B)|0;c0=(c0+C)|0;d0=(d0+D)|0;
+    }
+    let h="";for(const v of [a0,b0,c0,d0])for(let i=0;i<4;i++)h+=((v>>>(i*8))&255).toString(16).padStart(2,"0");
+    return h;
+  },
+  async inflate(u8){
+    const ds=new DecompressionStream("deflate-raw"),wr=ds.writable.getWriter();
+    wr.write(u8);wr.close();
+    return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  },
+  async unzip(buf){
+    const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+    for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break;}
+    if(e<0)throw new Error("Das ist keine gültige Zip-Datei.");
+    const cnt=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};
+    for(let i=0;i<cnt;i++){
+      if(p+46>u.length||dv.getUint32(p,true)!==0x02014b50)throw new Error("Zip beschädigt.");
+      const flag=dv.getUint16(p+8,true),meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),usz=dv.getUint32(p+24,true),
+        nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+      const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+      if(name.endsWith("/"))continue;
+      if(flag&1)throw new Error("Die Zip ist passwortgeschützt.");
+      if(usz>1000000||csz>1000000)throw new Error("Zip enthält zu große Dateien.");
+      if(lo+30>u.length||dv.getUint32(lo,true)!==0x04034b50)throw new Error("Zip beschädigt.");
+      const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
+      if(ds+csz>u.length)throw new Error("Zip beschädigt.");
+      const raw=u.subarray(ds,ds+csz);let data;
+      if(meth===0)data=raw;else if(meth===8)data=await this.inflate(raw);else throw new Error("Zip-Kompression wird nicht unterstützt.");
+      if(data.length!==usz)throw new Error("Zip beschädigt (Größe passt nicht).");
+      files[name.split("/").pop()]=data;
+    }
+    return files;
+  },
+  tea(c){
+    const n=c.length;if(!n||n%8)throw new Error("Verschlüsselte Datei hat eine ungültige Länge.");
+    const dv=new DataView(c.buffer,c.byteOffset,n),out=new Uint8Array(n),ov=new DataView(out.buffer);
+    let kb=this.key.slice(),lo=0,hi=0,pr=0;
+    const kw=()=>[0,4,8,12].map(i=>(kb[i]|(kb[i+1]<<8)|(kb[i+2]<<16)|(kb[i+3]<<24))>>>0);
+    let k=kw();
+    for(let i=0;i<n;i+=8){
+      if(pr===1024){kb=kb.map((b,j)=>(b+j)&255);k=kw();pr=0;}
+      const c0=dv.getUint32(i,true),c1=dv.getUint32(i+4,true);let y=c0,z=c1,s=0xC6EF3720;
+      for(let r=0;r<32;r++){
+        z=(z-(((y<<4)+k[2])^(y+s)^((y>>>5)+k[3])))>>>0;
+        y=(y-(((z<<4)+k[0])^(z+s)^((z>>>5)+k[1])))>>>0;
+        s=(s-0x9E3779B9)>>>0;
+      }
+      ov.setUint32(i,(y^lo)>>>0,true);ov.setUint32(i+4,(z^hi)>>>0,true);lo=c0;hi=c1;pr+=8;
+    }
+    const body=out.subarray(0,n-4),prov=ov.getUint32(n-4,true),bv=new DataView(out.buffer,0,n-4);
+    let sum=0;for(let i=0;i<n-4;i+=4)sum=(sum+bv.getUint32(i,true))>>>0;
+    sum=(((sum>>>16)|(sum<<16))>>>0);sum=(~sum)>>>0;
+    if(sum!==prov)throw new Error("Entschlüsselung fehlgeschlagen (Prüfsumme falsch) – Datei beschädigt oder nicht für diese Zip-Version.");
+    return body;
+  },
+  async open(buf){
+    const f=await this.unzip(buf);
+    if(!f["info.json"])throw new Error("Keine Firmware-Zip (info.json fehlt).");
+    let info;try{info=JSON.parse(new TextDecoder().decode(f["info.json"]));}catch(_){throw new Error("info.json nicht lesbar.");}
+    const fw=info&&info.firmware;if(!fw||typeof fw!=="object")throw new Error("info.json ohne Firmware-Angaben.");
+    const type=String(fw.type||"").toUpperCase();
+    if(type!=="VCU")throw new Error("Diese Zip ist für "+(type||"?")+" – der nisaflasher flasht nur die VCU.");
+    const boards=(Array.isArray(fw.compatible)?fw.compatible:[]).map(x=>String(x).toLowerCase());
+    const model=["zt3","g3","gt3","f3"].find(m=>boards.includes(m+"_vcu_at32"));
+    if(!model)throw new Error("Diese Zip ist für keine unterstützte VCU.");
+    let payload;
+    if(info.schemaVersion===1){
+      const enc=f["FIRM.bin.enc"];
+      if(fw.encryption!=="encrypted"||!enc)throw new Error("Zip enthält keine FIRM.bin.enc.");
+      const want=fw.md5&&fw.md5.enc;
+      if(typeof want!=="string"||this.md5(enc)!==want.toLowerCase())throw new Error("Prüfsumme der Zip stimmt nicht – Datei beschädigt. Neu herunterladen.");
+      payload=this.tea(enc);
+    }else if(info.schemaVersion===2){
+      const bin=f["FIRM.bin"];
+      if(!bin||f["FIRM.bin.enc"])throw new Error("Zip-Aufbau nicht erkannt.");
+      if(typeof fw.md5!=="string"||this.md5(bin)!==fw.md5.toLowerCase())throw new Error("Prüfsumme der Zip stimmt nicht – Datei beschädigt. Neu herunterladen.");
+      payload=bin;
+    }else throw new Error("Diese Zip-Version wird nicht unterstützt.");
+    if(payload.length<32768||payload.length>61436)throw new Error("Firmware hat eine unplausible Größe ("+payload.length+" Bytes).");
+    const ban=new TextDecoder().decode(payload.subarray(0x400,0x410)),bm=/^SCOOTER_VCU_(.{4})$/.exec(ban);
+    if(!bm||this.models[bm[1]]!==model)throw new Error("Die Firmware passt nicht zur Angabe in der Zip (Banner „"+ban.replace(/[^ -~]/g,"?")+"“).");
+    const dv=new DataView(payload.buffer,payload.byteOffset,payload.length),sp=dv.getUint32(0,true),rv=dv.getUint32(4,true);
+    if(sp<0x20000000||sp>0x20030000||!(rv&1)||rv<0x08001000||rv>=0x08010000)throw new Error("Die entschlüsselte Firmware hat keinen gültigen Startvektor.");
+    return{payload,model,type};
+  }
+};
+// ZIP3-END
+
 // ── Files
 let upTarget="";
 function loadFiles(){
@@ -622,15 +730,26 @@ function loadFiles(){
     renderWiz();decorate();loadInfos();
   }).catch(()=>{});}
 $("#upBtn").addEventListener("click",()=>{upTarget="";$("#up").value="";$("#up").click();});
-$("#up").addEventListener("change",()=>{
-  const f=$("#up").files[0];if(!f)return;
+$("#up").addEventListener("change",async()=>{
+  let f=$("#up").files[0],note="";if(!f)return;
+  if(/\.zip$/i.test(f.name)){
+    if(f.size>2000000){toast("Zip ist zu groß für eine Firmware","bad");return;}
+    try{
+      const r=await Z3.open(await f.arrayBuffer());
+      const base=f.name.replace(/\.zip$/i,"").replace(/[^A-Za-z0-9._-]/g,"_").replace(/^[._-]+/,"");
+      f=new File([r.payload],r.model+"_vcu_"+(base.slice(-26)||"zip")+"_slot0.bin",{type:"application/octet-stream"});
+      note=r.model.toUpperCase()+" VCU · Zip geprüft und entschlüsselt";
+    }catch(e){toast(e.message||"Zip konnte nicht gelesen werden","bad");return;}
+  }else if(/\.enc$/i.test(f.name)||/\.enc\./i.test(f.name)){
+    toast("Das ist eine verschlüsselte .enc-Datei. Lade die ganze Zip hoch – der nisaflasher entpackt sie selbst.","bad");return;
+  }
   if(!/^[A-Za-z0-9._-]{1,44}\.bin$/i.test(f.name)){toast("Dateiname ungültig – bitte umbenennen (nur A–Z, 0–9, . _ -)","bad");return;}
   if(f.size>131072){toast("Datei größer als 128 KB – das ist keine VCU-Firmware","bad");return;}
   const fd=new FormData();fd.append("file",f,f.name);const x=new XMLHttpRequest();x.open("POST","/api/files");
   $("#upBar").classList.remove("hide");
   x.upload.onprogress=e=>{if(e.lengthComputable)$("#upProg").style.width=Math.round(e.loaded*100/e.total)+"%";};
   x.onload=()=>{$("#upBar").classList.add("hide");let j={};try{j=JSON.parse(x.responseText);}catch(_){}
-    if(j.ok){toast("Hochgeladen: "+short(j.name),"ok");if(upTarget==="wiz"){W.file=j.name;W.flashed=false;}}else toast(j.why||"Upload fehlgeschlagen","bad");
+    if(j.ok){toast("Hochgeladen: "+short(j.name)+(note?" · "+note:""),"ok");if(upTarget==="wiz"){W.file=j.name;W.flashed=false;}}else toast(j.why||"Upload fehlgeschlagen","bad");
     upTarget="";loadFiles();};
   x.onerror=()=>{$("#upBar").classList.add("hide");toast("Upload fehlgeschlagen","bad");};x.send(fd);});
 

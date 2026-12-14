@@ -154,3 +154,13 @@ String wireText(WireResult r, bool hasNrst) {
   }
   return "";
 }
+
+String slot0HeadCheck(const uint8_t *h, size_t n) {
+  if (n < 8) return "Datei zu kurz für ein Slot-0-Image.";
+  uint32_t sp = h[0] | (h[1] << 8) | (h[2] << 16) | ((uint32_t)h[3] << 24);
+  uint32_t rv = h[4] | (h[5] << 8) | (h[6] << 16) | ((uint32_t)h[7] << 24);
+  bool spOk = sp >= 0x20000000UL && sp <= 0x20030000UL;
+  bool rvOk = (rv & 1) && rv >= 0x08001000UL && rv < 0x08010000UL;
+  if (spOk && rvOk) return "";
+  return "Das sieht nicht wie ein Slot-0-Image aus (kein gültiger Startvektor). Verschlüsselte .enc-Dateien nicht roh hochladen – lade die ganze Zip hoch, der nisaflasher entpackt sie selbst.";
+}

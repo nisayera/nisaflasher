@@ -54,6 +54,12 @@ bool X3Ops::request(OpKind kind, OpMode mode, const String &mcuModel, const Stri
     ImageKind ik = classifyImage(fileSize(path));
     if (kind == OpKind::flashFull && ik != ImageKind::full) { why = "Vollimage muss genau 131072 Bytes haben."; return false; }
     if (kind == OpKind::flashSlot0 && ik != ImageKind::slot0) { why = "Datei passt nicht als Slot-0-Image (1–126976 Bytes)."; return false; }
+    if (kind == OpKind::flashSlot0) {
+      uint8_t head[8];
+      if (!readHead(path, head, sizeof head)) { why = "Datei zu kurz für ein Slot-0-Image."; return false; }
+      String bad = slot0HeadCheck(head, sizeof head);
+      if (bad.length()) { why = bad; return false; }
+    }
   }
   // Claim the single slot atomically (web task and loop task both call this).
   portENTER_CRITICAL(&_mux);

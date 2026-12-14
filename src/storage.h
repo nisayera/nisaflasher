@@ -13,6 +13,7 @@ bool storageBegin();                      // mount (formats on first boot)
 std::vector<FileInfo> listFirmware();     // all files in /fw, sorted by name
 bool fileExists(const String &path);
 uint32_t fileSize(const String &path);    // 0 if missing
+bool readHead(const String &path, uint8_t *dst, size_t n);  // first n bytes; false if short/missing
 // Atomic save: refuses when free space < len + 4096, writes .tmp then renames.
 bool saveFile(const String &path, const uint8_t *data, uint32_t len, String &err);
 bool loadFile(const String &path, uint8_t *dst, uint32_t cap, uint32_t &len, String &err);

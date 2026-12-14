@@ -50,6 +50,14 @@ uint32_t fileSize(const String &path) {
   return n;
 }
 
+bool readHead(const String &path, uint8_t *dst, size_t n) {
+  File f = LittleFS.open(path, "r");
+  if (!f) return false;
+  size_t got = f.read(dst, n);
+  f.close();
+  return got == n;
+}
+
 uint32_t freeBytes() { return gMounted ? (uint32_t)(LittleFS.totalBytes() - LittleFS.usedBytes()) : 0; }
 uint32_t totalBytes() { return gMounted ? (uint32_t)LittleFS.totalBytes() : 0; }
 

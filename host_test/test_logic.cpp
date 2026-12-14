@@ -144,5 +144,19 @@ int main() {
   }
 
   puts("test_logic: all passed");
+  // slot0HeadCheck: real decrypted kasai VCU slot 0 vs. the encrypted package bytes
+  {
+    const uint8_t okHead[8] = {0x90, 0x3d, 0x00, 0x20, 0x89, 0x11, 0x00, 0x08};   // SP 0x20003d90, reset 0x08001189
+    const uint8_t encHead[8] = {0x57, 0x16, 0xfa, 0x52, 0x8e, 0x23, 0x7b, 0x5f};  // start of FIRM.bin.enc
+    eq(slot0HeadCheck(okHead, 8), "");
+    assert(slot0HeadCheck(encHead, 8).length() > 0);
+    assert(slot0HeadCheck(okHead, 7).length() > 0);
+    const uint8_t evenReset[8] = {0x90, 0x3d, 0x00, 0x20, 0x88, 0x11, 0x00, 0x08};  // Thumb bit missing
+    assert(slot0HeadCheck(evenReset, 8).length() > 0);
+    const uint8_t bootReset[8] = {0x90, 0x3d, 0x00, 0x20, 0x89, 0x01, 0x00, 0x08};  // reset inside bootloader
+    assert(slot0HeadCheck(bootReset, 8).length() > 0);
+    const uint8_t blank[8] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    assert(slot0HeadCheck(blank, 8).length() > 0);
+  }
   return 0;
 }

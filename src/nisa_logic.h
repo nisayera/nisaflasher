@@ -62,3 +62,11 @@ String otaCheckHeader(const uint8_t *h, size_t n, uint16_t chipId);
 enum class WireResult { ok, swapped, needsReset, nothing };
 WireResult wireVerdict(bool normalOk, bool swappedOk, bool resetOk);
 String wireText(WireResult r, bool hasNrst);
+
+// ── Zip-Import / Schutz vor verschlüsselten Dateien ─────────────────────────
+
+// Plausibility check of the first 8 bytes of a slot-0 file (it starts with the
+// Cortex-M vector table): stack pointer in RAM (0x20000000..0x20030000), reset
+// vector odd (Thumb) and inside the slot (0x08001000..0x08010000).
+// "" = OK, else a German reason. Random/encrypted data fails with ~99.9 %.
+String slot0HeadCheck(const uint8_t *h, size_t n);

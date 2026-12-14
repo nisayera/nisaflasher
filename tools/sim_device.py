@@ -5,6 +5,7 @@ tested end-to-end without hardware.
 
     python3 tools/sim_device.py [port]      → http://127.0.0.1:<port>/
 """
+import struct
 import asyncio, hashlib, json, os, re, sys, time
 from aiohttp import web
 
@@ -185,6 +186,11 @@ async def op(req):
         n = len(D.files[p])
         if (kind == "flashFull") != (n == FULL):
             return web.json_response({"ok": False, "why": "Dateigröße passt nicht"})
+        if kind == "flashSlot0":  # mirrors nisa_logic.cpp slot0HeadCheck
+            d = D.files[p]
+            sp, rv = struct.unpack("<II", d[:8]) if len(d) >= 8 else (0, 0)
+            if not (0x20000000 <= sp <= 0x20030000 and rv & 1 and 0x08001000 <= rv < 0x08010000):
+                return web.json_response({"ok": False, "why": "Das sieht nicht wie ein Slot-0-Image aus (kein gültiger Startvektor)."})
     D.busy = True
     asyncio.get_event_loop().create_task(run_op(kind, mode, file))
     return web.json_response({"ok": True})
