@@ -427,6 +427,7 @@ nav button.on{color:var(--lilac);background:var(--mist);font-weight:600}
 </nav>
 <div class="toast" id="toast" role="status"></div>
 <script>
+let lastDone=0;
 let mode="normal",busy=false,files=[],def="",uid="",cfg={};
 const W={connected:false,backup:"",file:"",pending:"",flashed:false,skip:false};
 const $=s=>document.querySelector(s),live=$("#live"),hero=$("#hero"),ring=$("#ring");
@@ -539,15 +540,19 @@ function onEvent(e){
   else if(e.type==="stage"){if(!busy)setBusy(true);$("#stage").textContent=e.text;$("#ringSub").textContent=e.text;addLog("» "+e.text);}
   else if(e.type==="progress"){if(!busy)setBusy(true);const p=e.total?Math.round(e.done*100/e.total):0;setRing(p);
     const n={read:"Lesen",erase:"Löschen",write:"Schreiben",verify:"Prüfen"}[e.phase]||e.phase||"";$("#stage").textContent=n+" · "+p+"%";$("#ringSub").textContent=n;}
-  else if(e.type==="done"){const src=W.pending;W.pending="";
+  else if(e.type==="done"){lastDone=Date.now();const src=W.pending;W.pending="";
     if(e.ok){const m=(e.text.match(/\/fw\/\S+\.bin/)||[])[0];W.connected=true;
       if(/^Backup fertig/.test(e.text))W.backup=m||"";
       if((src==="wiz"||src==="restore")&&/geflasht/.test(e.text))W.flashed=true;}
     addLog((e.ok?"✓ ":"✗ ")+e.text);toast(e.text,e.ok?"ok":"bad");
     $("#stage").textContent=e.ok?"Fertig":"Fehler";showHint(e.ok?"":(src==="wire"?e.text:hintFor(e.text)));
-    setBusy(false);setResult(e.ok?1:0);refreshStatus().then(loadFiles);}}
+    setBusy(false);setResult(e.ok?1:0);setTimeout(()=>refreshStatus().then(loadFiles),600);}}
 function connectWS(){const ws=new WebSocket("ws://"+location.host+"/ws");
+  ws.onopen=()=>{if(typeof refreshStatus==="function")refreshStatus();};
   ws.onmessage=m=>{try{onEvent(JSON.parse(m.data));}catch(_){}};ws.onclose=()=>setTimeout(connectWS,1500);}
+// Sicherung: „fertig“ kommt vom Gerät kurz BEVOR es wieder frei ist. Ein Status-Abruf genau dazwischen meldet „busy“ –
+// ohne diese Abfrage bliebe die Seite dann dauerhaft auf „läuft“ und der Ring reagierte nicht mehr.
+setInterval(()=>{if(busy)refreshStatus();},1500);
 
 function showDefault(){const d=$("#defName");d.textContent=def?short(def):"Keine – unter „Dateien“ mit ★ wählen";d.classList.toggle("none",!def);
   if(!busy)$("#flashDef").disabled=!def;}
@@ -555,7 +560,7 @@ function refreshStatus(){return fetch("/api/status").then(r=>r.json()).then(j=>{
     $("#tinfo").textContent=j.target||"kein Ziel";def=j.default||"";if(j.uid!==undefined)uid=j.uid||"";
     if(j.version)$("#verNow").textContent="läuft: v"+j.version;if(j.sha)W.sha=j.sha;
     scState(j.scooterName||"");
-    if(j.busy&&!busy)setBusy(true);if(!j.busy&&busy)setBusy(false);
+    if(j.busy&&!busy&&Date.now()-lastDone>2500)setBusy(true);if(!j.busy&&busy)setBusy(false);
     setResult(j.lastResult);showDefault();renderWiz();}).catch(()=>{});}
 
 // ── Rollername

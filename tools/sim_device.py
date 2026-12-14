@@ -99,6 +99,7 @@ async def run_op(kind, mode, file):
                "wire": "Kabel in Ordnung: Der Chip antwortet. Chip-ID " + D.uid + ".", "rescue": "FAP cleared.", "compat": "SHU-kompatible Firmware geflasht und geprüft."}.get(kind, "ok")
         D.last = 1
         await D.emit(type="done", ok=True, text=msg)
+        await asyncio.sleep(0.25)  # like the real device: "done" is sent a moment BEFORE busy() drops (buffer release)
     finally:
         D.busy = False
 

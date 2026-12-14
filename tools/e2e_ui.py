@@ -44,7 +44,7 @@ try:
         pg.on("dialog", on_dialog)
         def tab(t): pg.click(f'#nav button[data-tab="{t}"]'); pg.wait_for_timeout(250)
         def toast(): return pg.inner_text("#toast")
-        def wait_done(): pg.wait_for_function("!document.querySelector('#abort') || document.querySelector('#abort').classList.contains('hide')", timeout=8000); pg.wait_for_timeout(400)
+        def wait_done(): pg.wait_for_function("!document.querySelector('#abort') || document.querySelector('#abort').classList.contains('hide')", timeout=8000); pg.wait_for_timeout(900)
 
         pg.goto(BASE + "/"); pg.wait_for_timeout(800)
         check("Seite lädt ohne JS-Fehler", not errors)
@@ -141,6 +141,12 @@ try:
         pg.wait_for_timeout(600)
         bad = json.load(urllib.request.urlopen(urllib.request.Request(BASE + "/api/op", data=json.dumps({"kind": "flashSlot0", "mode": "normal", "file": "umbenannt.bin"}).encode(), headers={"Content-Type": "application/json"})))
         check("Verschlüsselte Rohdatei wird beim Flashen vom Gerät abgelehnt", bad.get("ok") is False and "Startvektor" in bad.get("why", ""))
+
+        # Hängende „läuft“-Anzeige (verpasstes done-Ereignis) heilt sich selbst
+        pg.evaluate("setBusy(true)")
+        check("Test-Voraussetzung: Seite zeigt 'läuft'", "läuft" in pg.inner_text("#sstate"))
+        pg.wait_for_timeout(3800)
+        check("Hängendes 'läuft' wird vom Gerätestatus korrigiert", "läuft" not in pg.inner_text("#sstate"))
 
         pg.wait_for_timeout(1200)
         check("Prüfsumme je Datei", "SHA " in pg.locator("#fileList li", has_text="stock_vcu_1.5.2.bin").inner_text())
